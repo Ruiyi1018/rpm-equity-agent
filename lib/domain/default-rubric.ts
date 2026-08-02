@@ -15,11 +15,16 @@ import { isKnownIndicator } from '@/lib/evidence/catalogue'
  * study, geographical region had a total count of 128 and inclusive of older
  * adults had a total count of 187."
  *
- * Framework mappings are marked `unverified`: Fig. 2 of the paper assigns each
- * parameter to DDoH levels and PROGRESS-Plus characteristics, but Fig. 2 is a
- * raster image with no text layer, so the per-parameter assignment could not be
- * extracted. A human must confirm them in the admin UI before the report
- * presents them as sourced from the paper.
+ * Framework mappings for the 11 source parameters are `verified`: each is
+ * assigned to its DDoH level(s) and PROGRESS/PLUS class per the source figure.
+ * The assignment is self-checking — exactly 5 parameters sit in the digital
+ * environment at one specific level, 6 are cross-cutting across all four levels,
+ * and exactly 9 carry a PROGRESS or PLUS label. The two without a label are
+ * participant data access and offline capability, both properties of the
+ * technology rather than of a person.
+ *
+ * Locally added parameters are not in the source figure, so their mappings stay
+ * `unverified` and reports must not present them as sourced.
  */
 
 /** Table 1 rows, verbatim. n differs per parameter — see the note above. */
@@ -87,9 +92,10 @@ const rawConfig = {
       group: 'population',
       mapping: {
         progressPlus: ['race_ethnicity_culture_language'],
-        ddohLevels: ['individual', 'community'],
+        progressPlusClass: 'PROGRESS',
+        ddohLevels: ['individual', 'interpersonal', 'community', 'societal'],
         ddohEnvironment: 'cross_cutting',
-        verificationStatus: 'unverified',
+        verificationStatus: 'verified',
       },
       benchmark: bench(119, 46, 39, 1, 1, 72, 61),
       evidenceNeeds: [
@@ -126,10 +132,11 @@ const rawConfig = {
       },
       group: 'usability',
       mapping: {
-        progressPlus: ['race_ethnicity_culture_language', 'education'],
-        ddohLevels: ['individual'],
-        ddohEnvironment: 'cross_cutting',
-        verificationStatus: 'unverified',
+        progressPlus: ['race_ethnicity_culture_language'],
+        progressPlusClass: 'PROGRESS',
+        ddohLevels: ['societal'],
+        ddohEnvironment: 'digital',
+        verificationStatus: 'verified',
       },
       benchmark: bench(119, 39, 33, 29, 24, 51, 43),
       evidenceNeeds: [
@@ -167,9 +174,10 @@ const rawConfig = {
       group: 'usability',
       mapping: {
         progressPlus: ['plus_personal_characteristics'],
-        ddohLevels: ['individual'],
+        progressPlusClass: 'PLUS',
+        ddohLevels: ['individual', 'interpersonal', 'community', 'societal'],
         ddohEnvironment: 'cross_cutting',
-        verificationStatus: 'unverified',
+        verificationStatus: 'verified',
       },
       benchmark: bench(119, 5, 4, 39, 33, 75, 63),
       evidenceNeeds: [],
@@ -200,9 +208,10 @@ const rawConfig = {
       group: 'population',
       mapping: {
         progressPlus: ['plus_personal_characteristics'],
-        ddohLevels: ['individual', 'interpersonal'],
-        ddohEnvironment: 'sociocultural',
-        verificationStatus: 'unverified',
+        progressPlusClass: 'PLUS',
+        ddohLevels: ['individual', 'interpersonal', 'community', 'societal'],
+        ddohEnvironment: 'cross_cutting',
+        verificationStatus: 'verified',
       },
       benchmark: bench(119, 45, 38, 18, 15, 56, 47),
       evidenceNeeds: [
@@ -237,10 +246,11 @@ const rawConfig = {
       },
       group: 'population',
       mapping: {
-        progressPlus: ['gender_sex', 'plus_personal_characteristics'],
-        ddohLevels: ['individual'],
-        ddohEnvironment: 'sociocultural',
-        verificationStatus: 'unverified',
+        progressPlus: ['plus_personal_characteristics'],
+        progressPlusClass: 'PLUS',
+        ddohLevels: ['individual', 'interpersonal', 'community', 'societal'],
+        ddohEnvironment: 'cross_cutting',
+        verificationStatus: 'verified',
       },
       benchmark: bench(119, 14, 12, 21, 18, 84, 70),
       evidenceNeeds: [],
@@ -269,9 +279,10 @@ const rawConfig = {
       group: 'usability',
       mapping: {
         progressPlus: ['education', 'socioeconomic_status'],
-        ddohLevels: ['individual', 'interpersonal'],
+        progressPlusClass: 'PROGRESS',
+        ddohLevels: ['individual'],
         ddohEnvironment: 'digital',
-        verificationStatus: 'unverified',
+        verificationStatus: 'verified',
       },
       benchmark: bench(119, 8, 7, 8, 7, 103, 86),
       evidenceNeeds: [
@@ -321,9 +332,10 @@ const rawConfig = {
       group: 'access',
       mapping: {
         progressPlus: ['socioeconomic_status'],
-        ddohLevels: ['individual', 'community'],
+        progressPlusClass: 'PROGRESS',
+        ddohLevels: ['individual'],
         ddohEnvironment: 'digital',
-        verificationStatus: 'unverified',
+        verificationStatus: 'verified',
       },
       benchmark: bench(119, 89, 75, 17, 14, 13, 11),
       evidenceNeeds: [
@@ -372,10 +384,11 @@ const rawConfig = {
       },
       group: 'access',
       mapping: {
-        progressPlus: ['place_of_residence', 'socioeconomic_status'],
-        ddohLevels: ['individual', 'community', 'societal'],
+        progressPlus: [],
+        progressPlusClass: null,
+        ddohLevels: ['community'],
         ddohEnvironment: 'digital',
-        verificationStatus: 'unverified',
+        verificationStatus: 'verified',
       },
       benchmark: bench(119, 25, 21, 59, 50, 35, 29),
       evidenceNeeds: [
@@ -427,10 +440,11 @@ const rawConfig = {
       },
       group: 'participation',
       mapping: {
-        progressPlus: ['social_capital', 'education'],
-        ddohLevels: ['individual', 'interpersonal', 'societal'],
+        progressPlus: [],
+        progressPlusClass: null,
+        ddohLevels: ['interpersonal'],
         ddohEnvironment: 'digital',
-        verificationStatus: 'unverified',
+        verificationStatus: 'verified',
       },
       benchmark: bench(119, 36, 30, 6, 5, 77, 65),
       evidenceNeeds: [
@@ -473,9 +487,10 @@ const rawConfig = {
       group: 'access',
       mapping: {
         progressPlus: ['place_of_residence'],
-        ddohLevels: ['community', 'societal'],
+        progressPlusClass: 'PROGRESS',
+        ddohLevels: ['individual', 'interpersonal', 'community', 'societal'],
         ddohEnvironment: 'cross_cutting',
-        verificationStatus: 'unverified',
+        verificationStatus: 'verified',
       },
       /** n = 128, not 119: some studies reported multiple regions. */
       benchmark: bench(128, 13, 10, 74, 58, 41, 32),
@@ -528,9 +543,10 @@ const rawConfig = {
       group: 'population',
       mapping: {
         progressPlus: ['plus_personal_characteristics'],
-        ddohLevels: ['individual', 'interpersonal'],
+        progressPlusClass: 'PLUS',
+        ddohLevels: ['individual', 'interpersonal', 'community', 'societal'],
         ddohEnvironment: 'cross_cutting',
-        verificationStatus: 'unverified',
+        verificationStatus: 'verified',
       },
       /** n = 187, not 119: many studies spanned several age bands. */
       benchmark: bench(187, 67, 36, 76, 41, 44, 23),
@@ -578,8 +594,9 @@ const rawConfig = {
       group: 'participation',
       mapping: {
         progressPlus: ['social_capital'],
+        progressPlusClass: null,
         ddohLevels: ['community', 'interpersonal'],
-        ddohEnvironment: 'sociocultural',
+        ddohEnvironment: 'cross_cutting',
         verificationStatus: 'unverified',
       },
       benchmark: null,
@@ -608,8 +625,9 @@ const rawConfig = {
       group: 'participation',
       mapping: {
         progressPlus: ['plus_time_dependent'],
+        progressPlusClass: null,
         ddohLevels: ['community', 'societal'],
-        ddohEnvironment: 'sociocultural',
+        ddohEnvironment: 'cross_cutting',
         verificationStatus: 'unverified',
       },
       benchmark: null,
@@ -657,8 +675,9 @@ const rawConfig = {
       group: 'participation',
       mapping: {
         progressPlus: ['plus_time_dependent', 'socioeconomic_status'],
+        progressPlusClass: null,
         ddohLevels: ['societal'],
-        ddohEnvironment: 'sociocultural',
+        ddohEnvironment: 'cross_cutting',
         verificationStatus: 'unverified',
       },
       benchmark: null,

@@ -136,11 +136,61 @@ describe('rubric integrity', () => {
     expect(result.ok).toBe(false)
   })
 
-  it('marks framework mappings unverified pending a human read of Fig. 2', () => {
-    // Fig. 2 is a raster image; the per-parameter DDoH / PROGRESS-Plus
-    // assignment could not be extracted from the PDF text layer.
+  it('reproduces the source figure: 5 digital-environment, 6 cross-cutting', () => {
+    // The figure's own arithmetic: "We mapped five of the 11 equity parameters
+    // onto the digital environment, with the remaining 6 considered as
+    // cross-cutting parameters which span all levels of influence."
+    const sourceParams = DEFAULT_RUBRIC.parameters.filter((p) => p.paperNumber !== null)
+    const digital = sourceParams.filter((p) => p.mapping.ddohEnvironment === 'digital')
+    const crossCutting = sourceParams.filter((p) => p.mapping.ddohEnvironment === 'cross_cutting')
+    expect(digital).toHaveLength(5)
+    expect(crossCutting).toHaveLength(6)
+  })
+
+  it('places each digital-environment parameter at exactly one DDoH level', () => {
+    // In the figure these five occupy one cell each: digital literacy and
+    // technology provision at Individual, data access at Interpersonal, offline
+    // capability at Community, language at Societal.
+    const byId = new Map(DEFAULT_RUBRIC.parameters.map((p) => [p.id, p]))
+    expect(byId.get('digital_literacy')!.mapping.ddohLevels).toEqual(['individual'])
+    expect(byId.get('technology_provision')!.mapping.ddohLevels).toEqual(['individual'])
+    expect(byId.get('personal_data_access')!.mapping.ddohLevels).toEqual(['interpersonal'])
+    expect(byId.get('internet_access')!.mapping.ddohLevels).toEqual(['community'])
+    expect(byId.get('language')!.mapping.ddohLevels).toEqual(['societal'])
+  })
+
+  it('spans all four levels for every cross-cutting parameter', () => {
+    const crossCutting = DEFAULT_RUBRIC.parameters.filter(
+      (p) => p.paperNumber !== null && p.mapping.ddohEnvironment === 'cross_cutting',
+    )
+    for (const p of crossCutting) {
+      expect(p.mapping.ddohLevels, `${p.id} should span all four levels`).toEqual([
+        'individual',
+        'interpersonal',
+        'community',
+        'societal',
+      ])
+    }
+  })
+
+  it('labels exactly 9 of 11 parameters as PROGRESS or PLUS', () => {
+    // "nine of the 11 parameters were directly mapped onto a PROGRESS or PLUS
+    // characteristic". The two without a label are participant data access and
+    // offline capability — properties of the technology, not of a person.
+    const sourceParams = DEFAULT_RUBRIC.parameters.filter((p) => p.paperNumber !== null)
+    const labelled = sourceParams.filter((p) => p.mapping.progressPlusClass !== null)
+    expect(labelled).toHaveLength(9)
+    const unlabelled = sourceParams
+      .filter((p) => p.mapping.progressPlusClass === null)
+      .map((p) => p.id)
+      .sort()
+    expect(unlabelled).toEqual(['internet_access', 'personal_data_access'])
+  })
+
+  it('marks source-figure mappings verified and local additions unverified', () => {
     for (const p of DEFAULT_RUBRIC.parameters) {
-      expect(p.mapping.verificationStatus).toBe('unverified')
+      const expected = p.paperNumber !== null ? 'verified' : 'unverified'
+      expect(p.mapping.verificationStatus, `${p.id}`).toBe(expected)
     }
   })
 

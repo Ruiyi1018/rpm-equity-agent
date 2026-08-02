@@ -1,11 +1,12 @@
-import Link from 'next/link'
-import { COUNTRIES, getCountry } from '@/lib/domain/countries'
+import { Suspense } from 'react'
+import { getCountry } from '@/lib/domain/countries'
 import { DEFAULT_RUBRIC } from '@/lib/domain/default-rubric'
 import { isMissing, spreadStats } from '@/lib/domain/evidence'
-import type { GeoScope } from '@/lib/domain/run'
-import { GEO_SCOPES } from '@/lib/domain/run'
+import { GEO_SCOPES, type GeoScope } from '@/lib/domain/run'
 import { getIndicator } from '@/lib/evidence/catalogue'
 import { collectEvidence } from '@/lib/evidence/collect'
+import { AppShell, PageHeading } from '@/components/app-shell'
+import { ContextSelector } from '@/components/context-selector'
 import { EvidenceTable } from '@/components/evidence-table'
 import { SpreadChart } from '@/components/spread-chart'
 import { QualityBanner } from '@/components/quality-banner'
@@ -13,9 +14,9 @@ import { QualityBanner } from '@/components/quality-banner'
 /**
  * Country context profile.
  *
- * Deliberately model-free: every figure here comes from World Bank, WHO GHO or
- * DHS with a year and a source link. This page is the foundation the assessment
- * later cites, so it must be verifiable on its own.
+ * Deliberately model-free: every figure comes from an official API with a
+ * reference year and a source link, so this page is verifiable on its own. It is
+ * also the evidence base that a later assessment may cite — and only cite.
  */
 
 export const dynamic = 'force-dynamic'
@@ -31,70 +32,52 @@ export default async function ContextPage(props: {
     ? (searchParams.scope as GeoScope)
     : 'rural_area'
 
-  const country = getCountry(iso3)
-
   return (
-    <main className="mx-auto max-w-6xl px-6 py-10">
-      <header className="mb-8">
-        <p className="text-xs font-medium uppercase tracking-widest text-slate-500">
-          RPM Equity Intelligence Agent
-        </p>
-        <h1 className="mt-1 text-2xl font-semibold text-slate-900">
-          Local population &amp; digital environment
-        </h1>
-        <p className="mt-2 max-w-3xl text-sm text-slate-600">
-          Contextual evidence retrieved from official sources only. No language model
-          is involved on this page — every value carries its reference year and a link
-          to the source.
-        </p>
-      </header>
+    <AppShell active="/context">
+      <PageHeading
+        title="Country context"
+        subtitle="Population, connectivity, health-system and policy indicators for the
+          implementation setting. Retrieved from official statistical sources only —
+          no language model is involved on this page."
+      />
 
-      <form className="mb-8 flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4">
-        <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-slate-600">Country</span>
-          <select
-            name="iso3"
-            defaultValue={iso3}
-            className="w-72 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
-          >
-            {COUNTRIES.map((c) => (
-              <option key={c.iso3} value={c.iso3}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
+      <div className="mb-8">
+        <Suspense fallback={<SelectorSkeleton />}>
+          <ContextSelector />
+        </Suspense>
+      </div>
 
-        <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-slate-600">Target scope</span>
-          <select
-            name="scope"
-            defaultValue={scope}
-            className="w-56 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
-          >
-            <option value="national">Nationwide</option>
-            <option value="subnational">Province / state / region</option>
-            <option value="city">City</option>
-            <option value="rural_area">Rural area</option>
-          </select>
-        </label>
+      {/* Keyed so switching country resets the boundary and shows the skeleton
+          again, rather than holding the previous country's data on screen. */}
+      <Suspense key={`${iso3}:${scope}`} fallback={<EvidenceSkeleton iso3={iso3} />}>
+        <EvidenceSection iso3={iso3} scope={scope} />
+      </Suspense>
+    </AppShell>
+  )
+}
 
-        <button
-          type="submit"
-          className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
-        >
-          Retrieve evidence
-        </button>
+function SelectorSkeleton() {
+  return <div className="h-[86px] animate-pulse rounded-lg border border-slate-200 bg-white" />
+}
 
-        {country ? (
-          <p className="ml-auto text-xs text-slate-500">
-            {country.region.trim()} · {country.income}
-          </p>
-        ) : null}
-      </form>
-
-      <EvidenceSection iso3={iso3} scope={scope} />
-    </main>
+function EvidenceSkeleton({ iso3 }: { iso3: string }) {
+  const country = getCountry(iso3)
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-slate-500">
+        Retrieving indicators for {country?.name ?? iso3} from the World Bank, WHO and
+        DHS…
+      </p>
+      <div className="grid gap-6 lg:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <div
+            key={i}
+            className="h-56 animate-pulse rounded-lg border border-slate-200 bg-white"
+          />
+        ))}
+      </div>
+      <div className="h-72 animate-pulse rounded-lg border border-slate-200 bg-white" />
+    </div>
   )
 }
 
@@ -120,7 +103,7 @@ async function EvidenceSection({ iso3, scope }: { iso3: string; scope: GeoScope 
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className="text-xl font-semibold">{bundle.countryName}</h2>
+        <h2 className="text-xl font-semibold tracking-tight">{bundle.countryName}</h2>
         <span className="text-sm text-slate-500">
           {summary.usable} of {summary.total} indicators retrieved
         </span>
@@ -133,10 +116,10 @@ async function EvidenceSection({ iso3, scope }: { iso3: string; scope: GeoScope 
           <h3 className="mb-1 text-sm font-semibold uppercase tracking-wide text-slate-700">
             Variation within {bundle.countryName}
           </h3>
-          <p className="mb-4 max-w-3xl text-sm text-slate-600">
-            Subnational figures from a single DHS survey. Where the spread is wide, a
+          <p className="mb-4 max-w-3xl text-sm leading-relaxed text-slate-600">
+            Sub-national figures from a single survey. Where the spread is wide, a
             national average is not a safe basis for judging whether a programme
-            reaches its target population.
+            reaches the people it intends to.
           </p>
           <div className="grid gap-6 lg:grid-cols-3">
             {bundle.spreads.map((spread) => (
@@ -162,9 +145,9 @@ async function EvidenceSection({ iso3, scope }: { iso3: string; scope: GeoScope 
           <h3 className="mb-1 text-sm font-semibold uppercase tracking-wide text-slate-700">
             Data that could not be established
           </h3>
-          <p className="mb-3 max-w-3xl text-sm text-slate-600">
-            Recorded explicitly rather than omitted, so the limitations section can
-            enumerate what the assessment could not rest on.
+          <p className="mb-3 max-w-3xl text-sm leading-relaxed text-slate-600">
+            Recorded explicitly rather than omitted, so an assessment can state what it
+            was unable to rest on.
           </p>
           <ul className="space-y-2">
             {missingRecords.map((record) => {
@@ -195,16 +178,6 @@ async function EvidenceSection({ iso3, scope }: { iso3: string; scope: GeoScope 
           </ul>
         </section>
       ) : null}
-
-      <p className="border-t border-slate-200 pt-4 text-xs text-slate-500">
-        Rubric {DEFAULT_RUBRIC.version} · framework from{' '}
-        <Link
-          href={`https://doi.org/${DEFAULT_RUBRIC.source.doi}`}
-          className="underline hover:text-slate-700"
-        >
-          {DEFAULT_RUBRIC.source.doi}
-        </Link>
-      </p>
     </div>
   )
 }

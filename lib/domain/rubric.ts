@@ -64,26 +64,47 @@ export const ProgressPlusSchema = z.enum(PROGRESS_PLUS)
  * Levels of influence in the Digital Determinants of Health framework
  * (Richardson et al.), the paper's second guiding framework. Mirrors the
  * socioecological model.
+ *
+ * DDoH concepts at each level, per the source figure:
+ * - individual:    digital literacy, digital self-efficacy, technology access,
+ *                  attitudes towards self
+ * - interpersonal: implicit tech bias, interdependence (e.g. shared devices),
+ *                  patient-tech-clinician relationship
+ * - community:     community infrastructure, healthcare infrastructure,
+ *                  community tech norms, community partners
+ * - societal:      tech policy, data standards, design standards, social norms
+ *                  and ideologies, algorithmic bias
  */
 export const DDOH_LEVELS = ['individual', 'interpersonal', 'community', 'societal'] as const
 export const DdohLevelSchema = z.enum(DDOH_LEVELS)
 
 /**
- * Fig. 2 of the paper maps each parameter onto DDoH levels and PROGRESS-Plus
- * characteristics — but Fig. 2 is a raster image, so the per-parameter
- * assignment cannot be extracted from the PDF text layer.
+ * Whether the source framework classes a parameter as a PROGRESS characteristic,
+ * a PLUS characteristic, or neither.
  *
- * We therefore ship these mappings as `unverified` and expose them in the admin
- * UI for a human to confirm against the figure. The report must not present an
- * unverified mapping as though it were sourced from the paper.
+ * Two of the eleven parameters carry no such label — participant access to their
+ * own data, and offline capability. Both are properties of the technology rather
+ * than of a person, which is why the stratifying framework has no slot for them.
  */
+export const ProgressPlusClassSchema = z.enum(['PROGRESS', 'PLUS']).nullable()
+
 export const MappingVerificationSchema = z.enum(['verified', 'unverified'])
 
 export const FrameworkMappingSchema = z.object({
+  /**
+   * Specific stratifier(s). Inferred from each parameter's wording: the source
+   * figure states the PROGRESS/PLUS class but not which characteristic, so this
+   * field is interpretation while `progressPlusClass` is not.
+   */
   progressPlus: z.array(ProgressPlusSchema),
+  progressPlusClass: ProgressPlusClassSchema,
   ddohLevels: z.array(DdohLevelSchema),
-  /** Paper Fig. 2: 5 of 11 sit in the digital environment, 6 are cross-cutting. */
-  ddohEnvironment: z.enum(['digital', 'sociocultural', 'cross_cutting']),
+  /**
+   * Five parameters sit in the digital environment at one specific level; the
+   * remaining six are cross-cutting, spanning all four levels at the
+   * intersection of the digital and sociocultural environments.
+   */
+  ddohEnvironment: z.enum(['digital', 'cross_cutting']),
   verificationStatus: MappingVerificationSchema,
 })
 export type FrameworkMapping = z.infer<typeof FrameworkMappingSchema>
