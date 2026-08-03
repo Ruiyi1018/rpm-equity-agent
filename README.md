@@ -26,6 +26,20 @@ The paper closes by calling for a tool:
 
 This project is an attempt to build that tool.
 
+## How it works
+
+You describe a programme — its setting, target population, technology, and care
+model — and optionally upload supporting documents. The tool then:
+
+1. **Retrieves contextual evidence** about the implementation setting from
+   official statistical APIs (connectivity, demography, health system, policy),
+   down to the subnational level where available.
+2. **Assesses each of the 11 equity parameters** against that evidence, surfacing
+   where the design's assumptions collide with local conditions.
+3. **Assembles an eight-section report** with per-parameter verdicts, a risk
+   profile, and graded recommendations — which you can then revise, with every
+   edit kept in an audit trail, and export as a self-contained HTML file.
+
 ## Two design rules
 
 **1. "Not reported" is a finding, not a blank.** The paper's central result is
@@ -64,37 +78,17 @@ Known limitations, surfaced in every report rather than buried:
   electricity access for the ability to charge a device). Staleness and proxy
   substitution are computed in code and stated explicitly.
 
-## Status
-
-**Working end to end**: intake form → contextual evidence → per-parameter assessment →
-eight-section report → human revision with audit trail → self-contained HTML export.
-About 90 seconds and ~4,600 output tokens per run.
-
-See **[HANDOVER.md](HANDOVER.md)** for what remains and how to pick it up.
-
-| Milestone | State |
-|---|---|
-| M1 Domain model, rubric, i18n | ✅ |
-| M2 Evidence layer — 3 sources, quality assessment, context page | ✅ |
-| M3 Intake form & project parsing | ✅ |
-| M4 LLM provider, JSON repair, numeric guard | ✅ |
-| M5 Document upload (qwen-long) | ✅ |
-| M6 Pipeline & progress reporting | ✅ |
-| M7 Parameter assessment & benchmarks | ✅ |
-| M8 Report assembly | ✅ |
-| M9 Human revision & HTML export | ✅ |
-| M10 Supabase persistence | ⬜ in-memory for now, behind an interface |
-| M11 Rubric admin UI | ⬜ validation done, editor pending |
-| M12 Access control & rate limiting | ⬜ **required before deploying** |
-
-The country context page remains **model-free**, so it is verifiable on its own.
-
 ## Running locally
 
 ```bash
 npm install
-npm run dev            # http://localhost:3000/context
+npm run dev            # http://localhost:3000
 ```
+
+Copy `.env.example` to `.env.local` and fill in your credentials. The app needs
+an [Alibaba Cloud Model Studio](https://www.alibabacloud.com/en/product/modelstudio)
+(DashScope) API key for the language model; Supabase and an access password are
+required for a real deployment (see `.env.example` for details).
 
 ```bash
 npm test               # unit + upstream-shape regression tests
@@ -102,17 +96,7 @@ npm run typecheck
 npm run build
 ```
 
-Probe the evidence layer against the live APIs without the web UI:
-
-```bash
-# No tokens spent — data sources only
-npx tsx scripts/probe-evidence.mts KEN rural_area
-npx tsx scripts/probe-evidence.mts DEU national   # high-income: no DHS coverage
-
-# These call the model, so they cost tokens
-npx tsx --env-file=.env.local scripts/probe-pipeline.mts
-npx tsx --env-file=.env.local scripts/probe-report.mts
-```
+The country context page is **model-free**, so it is verifiable on its own.
 
 ## Architecture
 
@@ -122,72 +106,15 @@ so the domain logic stays portable and testable.
 ```
 lib/
   domain/      Types and rules, zero IO. Zod schemas are the source of truth.
-    rubric.ts          Equity parameters, verdicts, framework mappings
-    default-rubric.ts  The paper's 11 parameters, Table 1 transcribed verbatim
-    evidence.ts        Observation union (numeric | categorical | missing)
-    assessment.ts      Verdicts, risk, recommendations, revision trail
-    run.ts             Intake form, pipeline steps, run state
-  evidence/    External data retrieval and normalisation
-    catalogue.ts       Indicator registry — rubric references these by key
-    sources/           worldbank.ts · who-gho.ts · dhs.ts
-    quality.ts         Staleness, proxy and coverage assessment (in code)
-    collect.ts         Concurrent orchestration across sources
-    examples.ts        Three worked examples covering different code paths
-  llm/
-    prompts/           ALL prompt text lives here — see its README
-    provider.ts        The only file importing the OpenAI SDK
-    json.ts            Zod validation + three-rung repair ladder
-    numeric-guard.ts   Enforces that figures trace to retrieved evidence
-    documents.ts       qwen-long Files API ingest
-  pipeline/
-    parse-project.ts   Material → structured profile
-    assess-parameters.ts  Batched per-parameter verdicts
-    synthesise.ts      Cross-cutting findings + recommendations
-    run.ts             Orchestration with progress events
-  report/
-    build.ts           Eight sections assembled, no model involved
-    html.ts            Self-contained HTML export
-  repo/runs.ts         Run store behind an interface (in-memory today)
-  i18n/        zh/en UI dictionary (report prose is single-language)
+  evidence/    External data retrieval and normalisation (World Bank · WHO · DHS)
+  llm/         Provider, JSON repair, numeric guard, document ingest, prompts
+  pipeline/    Parse → assess parameters → synthesise, with progress events
+  report/      Eight sections assembled (no model), self-contained HTML export
+  repo/        Run store behind an interface
+  i18n/        zh/en UI dictionary
 app/           Route handlers and pages — thin HTTP and rendering layer
 components/    Presentational React components
 ```
-
-### Why so few dependencies
-
-`zod` and `vitest` are the only additions to the Next.js scaffold. Notably absent:
-
-- **No PDF parser** — `qwen-long` accepts PDF/DOCX directly through its Files API.
-- **No i18n framework** — two locales and ~300 flat keys; a typed `Record`
-  makes a missing translation a compile error.
-- **No charting library** — the one chart needed is a horizontal bar list, so
-  it is CSS. Any charting library would bloat or break the self-contained HTML
-  export.
-- **No ORM, no Redis** — Postgres will serve as the job queue directly.
-- **No SSE/WebSocket** — a 90-second run emits ~12 events; polling every 1.5s avoids
-  reconnection and heartbeat handling for no perceptible loss.
-
-### Upstream behaviours that are actively guarded
-
-Each of these returns a plausible wrong answer rather than an error, so each has
-a regression test built from a real captured payload:
-
-- World Bank signals errors with **HTTP 200** and an error body; multi-indicator
-  queries silently require `source=2`; single-indicator responses carry a
-  **UTF-8 BOM**; `mrv=1` may return `null` for the newest year.
-- WHO GHO uses `SEX_BTSX`, not `BTSX` — a wrong code returns `[]`, not an error.
-  The `GOE_*` series is categorical with `NumericValue: null`. Rows are not
-  ordered by year.
-- DHS returns results **oldest-first across all surveys**, so a spread must be
-  pinned to one `surveyId` (Coast was 63.8% in 2008 and 94.1% in 2022 —
-  comparing across surveys manufactures inequality). Results are **hierarchical**:
-  `LevelRank` separates parent regions from child counties, and the `..` label
-  prefix is not reliable (Nairobi is a child with no prefix). DHS country codes
-  frequently differ from ISO-2 (Botswana `BT`, El Salvador `ES`, India `IA`).
-
-Indicators also carry a **polarity** (`higher_is_better` / `higher_is_worse` /
-`neutral`), without which a chart would shade Turkana's 57.6% no-education rate
-as favourable.
 
 ## Licence & attribution
 

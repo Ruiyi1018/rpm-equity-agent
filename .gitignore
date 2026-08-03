@@ -44,3 +44,6 @@ next-env.d.ts
 
 # reference material (large, and licensing varies)
 *.pdf
+
+# internal development handover — not for the public repo
+HANDOVER.md
