@@ -66,23 +66,28 @@ Known limitations, surfaced in every report rather than buried:
 
 ## Status
 
+**Working end to end**: intake form → contextual evidence → per-parameter assessment →
+eight-section report → human revision with audit trail → self-contained HTML export.
+About 90 seconds and ~4,600 output tokens per run.
+
+See **[HANDOVER.md](HANDOVER.md)** for what remains and how to pick it up.
+
 | Milestone | State |
 |---|---|
 | M1 Domain model, rubric, i18n | ✅ |
 | M2 Evidence layer — 3 sources, quality assessment, context page | ✅ |
-| M3 Intake form & project parsing | ⬜ |
-| M4 LLM provider, JSON repair, numeric guard | ⬜ |
-| M5 Document upload (qwen-long) | ⬜ |
-| M6 Pipeline, job queue, progress streaming | ⬜ |
-| M7 Parameter assessment & benchmarks | ⬜ |
-| M8 Report assembly | ⬜ |
-| M9 Human revision & HTML export | ⬜ |
-| M10 Supabase persistence & history | ⬜ |
-| M11 Rubric admin UI | ⬜ |
-| M12 Access control & rate limiting | ⬜ |
+| M3 Intake form & project parsing | ✅ |
+| M4 LLM provider, JSON repair, numeric guard | ✅ |
+| M5 Document upload (qwen-long) | ✅ |
+| M6 Pipeline & progress reporting | ✅ |
+| M7 Parameter assessment & benchmarks | ✅ |
+| M8 Report assembly | ✅ |
+| M9 Human revision & HTML export | ✅ |
+| M10 Supabase persistence | ⬜ in-memory for now, behind an interface |
+| M11 Rubric admin UI | ⬜ validation done, editor pending |
+| M12 Access control & rate limiting | ⬜ **required before deploying** |
 
-Everything shipped so far is **model-free** — the context profile is verifiable
-on its own.
+The country context page remains **model-free**, so it is verifiable on its own.
 
 ## Running locally
 
@@ -100,8 +105,13 @@ npm run build
 Probe the evidence layer against the live APIs without the web UI:
 
 ```bash
+# No tokens spent — data sources only
 npx tsx scripts/probe-evidence.mts KEN rural_area
 npx tsx scripts/probe-evidence.mts DEU national   # high-income: no DHS coverage
+
+# These call the model, so they cost tokens
+npx tsx --env-file=.env.local scripts/probe-pipeline.mts
+npx tsx --env-file=.env.local scripts/probe-report.mts
 ```
 
 ## Architecture
@@ -122,6 +132,22 @@ lib/
     sources/           worldbank.ts · who-gho.ts · dhs.ts
     quality.ts         Staleness, proxy and coverage assessment (in code)
     collect.ts         Concurrent orchestration across sources
+    examples.ts        Three worked examples covering different code paths
+  llm/
+    prompts/           ALL prompt text lives here — see its README
+    provider.ts        The only file importing the OpenAI SDK
+    json.ts            Zod validation + three-rung repair ladder
+    numeric-guard.ts   Enforces that figures trace to retrieved evidence
+    documents.ts       qwen-long Files API ingest
+  pipeline/
+    parse-project.ts   Material → structured profile
+    assess-parameters.ts  Batched per-parameter verdicts
+    synthesise.ts      Cross-cutting findings + recommendations
+    run.ts             Orchestration with progress events
+  report/
+    build.ts           Eight sections assembled, no model involved
+    html.ts            Self-contained HTML export
+  repo/runs.ts         Run store behind an interface (in-memory today)
   i18n/        zh/en UI dictionary (report prose is single-language)
 app/           Route handlers and pages — thin HTTP and rendering layer
 components/    Presentational React components
@@ -138,6 +164,8 @@ components/    Presentational React components
   it is CSS. Any charting library would bloat or break the self-contained HTML
   export.
 - **No ORM, no Redis** — Postgres will serve as the job queue directly.
+- **No SSE/WebSocket** — a 90-second run emits ~12 events; polling every 1.5s avoids
+  reconnection and heartbeat handling for no perceptible loss.
 
 ### Upstream behaviours that are actively guarded
 

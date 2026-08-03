@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { COUNTRIES } from '@/lib/domain/countries'
+import { EXAMPLES } from '@/lib/domain/examples'
 import type { GeoScope, IntakeForm, Language } from '@/lib/domain/run'
 import type { ProjectStage } from '@/lib/domain/rubric'
 
@@ -55,38 +56,6 @@ const EMPTY: IntakeForm = {
   stage: 'design',
 }
 
-/** A worked example, so the tool can be tried without inventing a programme. */
-const EXAMPLE: Partial<IntakeForm> & { pastedText: string } = {
-  projectName: 'Rural Hypertension Remote Monitoring Pilot',
-  iso3: 'KEN',
-  regionName: 'Turkana County',
-  geoScope: 'rural_area',
-  diseaseFocus: ['Hypertension'],
-  monitoringScenario:
-    'Bluetooth blood-pressure cuff, twice-daily readings synced to a clinic dashboard.',
-  targetPopulation: 'Adults aged 50 and over with diagnosed stage 1 or 2 hypertension.',
-  targetsOlderAdults: true,
-  targetsRuralPopulation: true,
-  targetsLowIncomePopulation: true,
-  expectedCoverage: '400 participants over 12 months',
-  devicesRequired: ['Bluetooth BP cuff', 'participant-owned Android smartphone'],
-  requiresSmartphone: true,
-  offlineCapable: false,
-  devicesProvided: true,
-  trainingProvided: true,
-  technicalSupportProvided: true,
-  dataUploadWorkflow: 'Readings sync over mobile data; the app needs a live connection.',
-  clinicalResponseWorkflow:
-    'Readings above 160/100 alert the duty nurse, who calls the patient within 48 hours.',
-  participantsCanAccessOwnData: false,
-  languagesSupported: ['English', 'Swahili'],
-  stage: 'design',
-  pastedText:
-    'Pregnant women are excluded. Patients with more than two comorbid conditions are ' +
-    'excluded to simplify the clinical protocol. A single 30-minute onboarding session ' +
-    'is delivered at enrolment. A telephone helpline operates weekdays 9am-5pm.',
-}
-
 type UploadState = {
   enabled: boolean
   region: string
@@ -121,9 +90,11 @@ export function IntakeFormView() {
   const set = <K extends keyof IntakeForm>(key: K, value: IntakeForm[K]) =>
     setForm((previous) => ({ ...previous, [key]: value }))
 
-  const loadExample = () => {
-    setForm({ ...EMPTY, ...EXAMPLE })
-    setPastedText(EXAMPLE.pastedText)
+  const loadExample = (exampleId: string) => {
+    const example = EXAMPLES.find((item) => item.id === exampleId)
+    if (!example) return
+    setForm({ ...EMPTY, ...example.form })
+    setPastedText(example.pastedText)
     setError(null)
   }
 
@@ -207,18 +178,35 @@ export function IntakeFormView() {
 
   return (
     <form onSubmit={submit} className="space-y-8">
-      <div className="flex items-center justify-between gap-4">
-        <p className="text-sm text-slate-600">
-          Describe the programme. Blank fields are treated as unstated, which is itself
-          a finding — not as an absence of risk.
+      <p className="text-sm text-slate-600">
+        Describe the programme. Blank fields are treated as unstated, which is itself a
+        finding — not as an absence of risk.
+      </p>
+
+      <div className="rounded-lg border border-slate-200 bg-white p-4">
+        <p className="text-sm font-medium text-slate-800">Or start from an example</p>
+        <p className="mt-0.5 text-xs text-slate-500">
+          Each one exercises a different path — a design that contradicts local
+          conditions, a setting with no sub-national data, and a carefully designed
+          programme at scale.
         </p>
-        <button
-          type="button"
-          onClick={loadExample}
-          className="shrink-0 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
-        >
-          Load example
-        </button>
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+          {EXAMPLES.map((example) => (
+            <button
+              key={example.id}
+              type="button"
+              onClick={() => loadExample(example.id)}
+              className="rounded-md border border-slate-300 bg-white p-3 text-left hover:border-slate-500 hover:bg-slate-50"
+            >
+              <span className="block text-xs font-medium text-slate-800">
+                {example.label}
+              </span>
+              <span className="mt-1 block text-xs leading-relaxed text-slate-500">
+                {example.note}
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
 
       <Section title="Programme and setting">
