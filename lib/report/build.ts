@@ -215,7 +215,7 @@ export function buildReport(input: BuildReportInput): Report {
       paperWording: parameter?.paperWording ?? null,
       group: parameter?.group ?? 'other',
       benchmark,
-      benchmarkNote: describeBenchmark(assessment.verdict, benchmark),
+      benchmarkNote: describeBenchmark(assessment.verdict, benchmark, language),
       citations: assessment.citedIndicatorKeys
         .map((key) => recordsByKey.get(key))
         .filter((r): r is EvidenceRecord => r !== undefined),
@@ -267,7 +267,8 @@ export function buildReport(input: BuildReportInput): Report {
   for (const [parameterId, findings] of numericFindings) {
     for (const finding of findings) {
       unsupportedFigures.push({
-        where: `assessment of ${parameterId}`,
+        where:
+          language === 'zh' ? `${parameterId} 的评估` : `assessment of ${parameterId}`,
         literal: finding.literal,
         context: finding.context,
       })
@@ -275,7 +276,7 @@ export function buildReport(input: BuildReportInput): Report {
   }
   for (const finding of synthesisNumericFindings) {
     unsupportedFigures.push({
-      where: 'synthesis',
+      where: language === 'zh' ? '综合分析' : 'synthesis',
       literal: finding.literal,
       context: finding.context,
     })
@@ -341,10 +342,10 @@ export function buildReport(input: BuildReportInput): Report {
     recommendations: synthesis.recommendations,
 
     uncertainty: {
-      statements: buildUncertaintyStatements(bundle, qualitySummary, missing),
+      statements: buildUncertaintyStatements(bundle, qualitySummary, missing, language),
       failedParameterIds,
       unsupportedFigures,
-      aiBoundaries: buildAiBoundaries(usedDocuments, assessed.length),
+      aiBoundaries: buildAiBoundaries(usedDocuments, assessed.length, language),
     },
   }
 }
@@ -356,10 +357,28 @@ export function buildReport(input: BuildReportInput): Report {
  * 7% of published studies documented deserves the credit, and one falling short
  * of a 75% norm deserves the comparison.
  */
-function describeBenchmark(verdict: Verdict, benchmark: Benchmark | null): string | null {
+function describeBenchmark(
+  verdict: Verdict,
+  benchmark: Benchmark | null,
+  language: Language,
+): string | null {
   if (!benchmark) return null
-  const field = `${benchmark.yesPct}% of ${benchmark.n} reviewed studies reported this`
 
+  if (language === 'zh') {
+    const field = `在 ${benchmark.n} 项已评审研究中有 ${benchmark.yesPct}% 报告了此项`
+    if (verdict === 'not_reported') {
+      return (
+        `此处未报告。作为对比，${field}——另有 ${benchmark.unknownPct}% 同样未报告，` +
+        `因此这一缺口普遍存在，并非例外。`
+      )
+    }
+    if (verdict === 'adequate' || verdict === 'partial') {
+      return `此处已述及。作为对比，${field}。`
+    }
+    return `此处已述及但不充分。作为对比，${field}。`
+  }
+
+  const field = `${benchmark.yesPct}% of ${benchmark.n} reviewed studies reported this`
   if (verdict === 'not_reported') {
     return (
       `Not reported here. For comparison, ${field} — and ${benchmark.unknownPct}% did not ` +
@@ -382,6 +401,17 @@ function plural(count: number, singular: string, plural_ = `${singular}s`): stri
  * own reliability.
  */
 function buildUncertaintyStatements(
+  bundle: EvidenceBundle,
+  summary: QualitySummary,
+  missing: EvidenceRecord[],
+  language: Language,
+): string[] {
+  return language === 'zh'
+    ? buildUncertaintyStatementsZh(bundle, summary, missing)
+    : buildUncertaintyStatementsEn(bundle, summary, missing)
+}
+
+function buildUncertaintyStatementsEn(
   bundle: EvidenceBundle,
   summary: QualitySummary,
   missing: EvidenceRecord[],
@@ -464,7 +494,100 @@ function buildUncertaintyStatements(
   return statements
 }
 
-function buildAiBoundaries(usedDocuments: boolean, parameterCount: number): string[] {
+function buildUncertaintyStatementsZh(
+  bundle: EvidenceBundle,
+  summary: QualitySummary,
+  missing: EvidenceRecord[],
+): string[] {
+  const statements: string[] = []
+
+  if (bundle.subnationalUnavailable && bundle.subnationalUnavailableReason) {
+    statements.push(
+      `${bundle.subnationalUnavailableReason} 因此本报告的每一项结论都基于全国平均值，` +
+        `而全国平均值可能掩盖显著的地区差异。`,
+    )
+  } else if (bundle.spreads.length > 0) {
+    const widest = bundle.spreads
+      .map((spread) => ({ spread, stats: spreadStats(spread) }))
+      .filter((item) => item.stats.ratio !== null)
+      .sort((a, b) => (b.stats.ratio ?? 0) - (a.stats.ratio ?? 0))[0]
+    if (widest) {
+      statements.push(
+        `次国家级数据来自单一调查（${widest.spread.surveyId}）。观察到的最大差异为 ` +
+          `${widest.stats.ratio?.toFixed(1)} 倍，出现在 ${widest.stats.min.areaName} 与 ` +
+          `${widest.stats.max.areaName} 之间，因此具体实施地区比全国数字更重要。`,
+      )
+    }
+  }
+
+  if (summary.nationalProxies > 0) {
+    statements.push(
+      `${summary.total} 项指标中有 ${summary.nationalProxies} 项是套用到次国家级目标区域的` +
+        `全国平均值。据此得出的结论描述的是国家整体，未必是实施地。`,
+    )
+  }
+
+  if (summary.stale > 0 && summary.oldestYear !== null) {
+    statements.push(
+      `${summary.stale} 项指标数据陈旧，最早的来自 ${summary.oldestYear} 年。用它们评判一个` +
+        `当下启动的项目是实实在在的局限，而非舍入误差。`,
+    )
+  }
+
+  if (summary.proxies > 0) {
+    statements.push(
+      `${summary.proxies} 项指标为代理指标。目前没有可公开获取的全球数据源直接测量数字素养、` +
+        `设备可负担性或持续为设备充电的能力，因此以相邻指标替代，替代关系已在证据表中标明。`,
+    )
+  }
+
+  if (missing.length > 0) {
+    const required = summary.missingRequired
+    statements.push(
+      `${missing.length} 项指标无法获取` +
+        (required.length > 0
+          ? `（其中 ${required.length} 项被框架列为必需：${required.join('、')}）`
+          : '') +
+        `。依赖这些指标的参数以较低置信度评估。`,
+    )
+  }
+
+  if (summary.nonResponses > 0) {
+    statements.push(
+      `${summary.nonResponses} 条来源记录是「无应答」而非数值。无应答既不能解读为存在相关政策，` +
+        `也不能解读为不存在。`,
+    )
+  }
+
+  statements.push(
+    '依赖当地实践的结论——如何招募、参与者实际使用哪些语言、工作人员能否承受警报量——' +
+      '无法从统计数据中得出，需要通过当地访谈或实地走访来确认。',
+  )
+
+  return statements
+}
+
+function buildAiBoundaries(
+  usedDocuments: boolean,
+  parameterCount: number,
+  language: Language,
+): string[] {
+  if (language === 'zh') {
+    const boundaries = [
+      `本评估由语言模型对照 ${parameterCount} 项公平性参数阅读所提交的材料后生成。` +
+        `它反映的是材料所述内容，而非项目的实际实施情况。`,
+      '所引用的每一个数字都取自官方统计来源，并已通过程序与该来源核对。模型不得自行提供' +
+        '数字；任何无法追溯的数字都会列于上方，而非被悄然删除。',
+      '判定是判断而非测量。它们旨在为熟悉当地情况的人提供复核起点，且每一项都可在此编辑并留痕。',
+    ]
+    if (usedDocuments) {
+      boundaries.push(
+        '上传的文档由第三方模型服务商进行文本提取处理。仅应提交已获授权用于此目的的材料。',
+      )
+    }
+    return boundaries
+  }
+
   const boundaries = [
     `This assessment was produced by a language model reading the submitted material ` +
       `against ${parameterCount} equity parameters. It reflects what the material says, ` +

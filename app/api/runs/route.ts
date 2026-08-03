@@ -3,7 +3,8 @@ import { getCountry } from '@/lib/domain/countries'
 import { IntakeFormSchema, LanguageSchema } from '@/lib/domain/run'
 import { isConfigured } from '@/lib/llm/provider'
 import { runAssessment } from '@/lib/pipeline/run'
-import { memoryRepository } from '@/lib/repo/runs'
+import { getRepository } from '@/lib/repo'
+import { getActiveRubric } from '@/lib/repo/rubric'
 import { z } from 'zod'
 
 /**
@@ -78,8 +79,11 @@ export async function POST(request: Request) {
 
   const id = randomUUID()
   const country = getCountry(form.iso3)
+  const repository = getRepository()
+  // The published rubric if an admin has set one, otherwise the paper's default.
+  const rubric = await getActiveRubric()
 
-  memoryRepository.create({
+  await repository.create({
     id,
     status: 'queued',
     projectName: form.projectName,
@@ -95,31 +99,48 @@ export async function POST(request: Request) {
   })
 
   /**
-   * Fire and forget. The promise is intentionally not awaited so the response
-   * returns at once; failures are recorded on the run rather than thrown into a
-   * request nobody is listening to.
+   * Fire and forget. The response returns at once; the run continues in the
+   * background and records its own outcome.
+   *
+   * Progress events are serialised through a promise chain: the persistence
+   * layer is now async (Supabase), and appending event N before event N-1 has
+   * landed would collide on the (run_id, seq) key. The chain is flushed before
+   * the run is marked complete so no event is lost.
    */
-  void runAssessment({ form, language, pastedText, documentFileIds }, (event) => {
-    memoryRepository.appendEvent(id, {
-      step: event.step,
-      status: event.status,
-      message: event.message,
-      detail: event.detail,
-    })
-  })
-    .then((outcome) => memoryRepository.complete(id, outcome))
-    .catch((error: unknown) => {
-      memoryRepository.fail(
-        id,
-        error instanceof Error ? error.message : 'Assessment failed for an unknown reason',
+  void (async () => {
+    let events = Promise.resolve()
+    try {
+      const outcome = await runAssessment(
+        { form, language, pastedText, documentFileIds, rubric },
+        (event) => {
+          events = events.then(() =>
+            repository.appendEvent(id, {
+              step: event.step,
+              status: event.status,
+              message: event.message,
+              detail: event.detail,
+            }),
+          )
+        },
       )
-    })
+      await events
+      await repository.complete(id, outcome)
+    } catch (error: unknown) {
+      await events.catch(() => {})
+      await repository
+        .fail(
+          id,
+          error instanceof Error ? error.message : 'Assessment failed for an unknown reason',
+        )
+        .catch(() => {})
+    }
+  })()
 
   return Response.json({ runId: id }, { status: 202 })
 }
 
 export async function GET() {
-  const runs = memoryRepository.list(20).map((run) => ({
+  const runs = (await getRepository().list(20)).map((run) => ({
     id: run.id,
     status: run.status,
     projectName: run.projectName,

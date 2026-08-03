@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { isAuthConfigured } from '@/lib/auth'
+import { LogoutButton } from '@/components/logout-button'
 
 /**
  * Application shell: header, primary navigation, footer.
@@ -52,6 +54,12 @@ export function AppShell({
               )
             })}
           </nav>
+
+          {isAuthConfigured() ? (
+            <div className="ml-auto text-sm">
+              <LogoutButton />
+            </div>
+          ) : null}
         </div>
       </header>
 

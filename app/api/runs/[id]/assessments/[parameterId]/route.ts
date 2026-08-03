@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { memoryRepository } from '@/lib/repo/runs'
+import { getRepository } from '@/lib/repo'
 
 /**
  * Edits one parameter assessment.
@@ -28,7 +28,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string; parameterId: string }> },
 ) {
   const { id, parameterId } = await context.params
-  const run = memoryRepository.get(id)
+  const run = await getRepository().get(id)
 
   if (!run) return Response.json({ error: 'NOT_FOUND' }, { status: 404 })
   if (!run.report) return Response.json({ error: 'NOT_COMPLETE' }, { status: 409 })
@@ -120,7 +120,7 @@ export async function PATCH(
       assumption: item.assessment.assumptionSurfaced as string,
     }))
 
-  memoryRepository.updateReport(id, report)
+  await getRepository().updateReport(id, report)
 
   return Response.json({ parameterId, changes, revisions: target.revisions })
 }

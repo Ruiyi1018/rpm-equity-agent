@@ -1,4 +1,4 @@
-import { memoryRepository } from '@/lib/repo/runs'
+import { getRepository } from '@/lib/repo'
 import { STEP_KEYS } from '@/lib/domain/run'
 
 /** Run status and progress. Polled by the client while a run is in flight. */
@@ -11,7 +11,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ) {
   const { id } = await context.params
-  const run = memoryRepository.get(id)
+  const run = await getRepository().get(id)
 
   if (!run) {
     return Response.json({ error: 'NOT_FOUND' }, { status: 404 })

@@ -1,22 +1,17 @@
 import type { EvidenceRecord } from '@/lib/domain/evidence'
 import { SOURCE_LABELS } from '@/lib/domain/evidence'
+import type { Language } from '@/lib/domain/run'
 import { getIndicator } from '@/lib/evidence/catalogue'
+import { type MessageKey, translate } from '@/lib/i18n/messages'
 
 /**
  * The evidence table: indicator, value, source, year, geographic level,
  * applicability and limitations, with a link to the raw source.
  *
  * Plain markup with no charting or table library, so the standalone HTML export
- * stays a single self-contained file.
+ * stays a single self-contained file. Fixed strings resolve in `language`
+ * (defaults to English for callers outside a language-scoped report).
  */
-
-const FLAG_LABELS: Record<string, string> = {
-  stale: 'Dated',
-  proxy: 'Proxy',
-  national_proxy_for_subnational: 'National figure',
-  non_response: 'No response',
-  imprecise: 'Imprecise',
-}
 
 function formatValue(record: EvidenceRecord): string {
   const observation = record.observation
@@ -32,11 +27,20 @@ function formatValue(record: EvidenceRecord): string {
   return `${rounded} ${observation.unit}`
 }
 
-export function EvidenceTable({ records }: { records: EvidenceRecord[] }) {
+export function EvidenceTable({
+  records,
+  language = 'en',
+}: {
+  records: EvidenceRecord[]
+  language?: Language
+}) {
+  const t = (key: MessageKey, vars?: Record<string, string | number>) =>
+    translate(language, key, vars)
+
   if (records.length === 0) {
     return (
       <p className="rounded-md border border-slate-200 bg-white p-4 text-sm text-slate-600">
-        No indicators were retrieved.
+        {t('report.evidence.noneRetrieved')}
       </p>
     )
   }
@@ -46,12 +50,12 @@ export function EvidenceTable({ records }: { records: EvidenceRecord[] }) {
       <table className="w-full border-collapse text-sm">
         <thead>
           <tr className="border-b border-slate-200 bg-slate-50 text-left">
-            <th className="px-3 py-2 font-medium text-slate-700">Indicator</th>
-            <th className="px-3 py-2 font-medium text-slate-700">Value</th>
-            <th className="px-3 py-2 font-medium text-slate-700">Year</th>
-            <th className="px-3 py-2 font-medium text-slate-700">Level</th>
-            <th className="px-3 py-2 font-medium text-slate-700">Source</th>
-            <th className="px-3 py-2 font-medium text-slate-700">Applicability</th>
+            <th className="px-3 py-2 font-medium text-slate-700">{t('evidence.indicator')}</th>
+            <th className="px-3 py-2 font-medium text-slate-700">{t('evidence.value')}</th>
+            <th className="px-3 py-2 font-medium text-slate-700">{t('common.year')}</th>
+            <th className="px-3 py-2 font-medium text-slate-700">{t('evidence.level')}</th>
+            <th className="px-3 py-2 font-medium text-slate-700">{t('common.source')}</th>
+            <th className="px-3 py-2 font-medium text-slate-700">{t('evidence.applicability')}</th>
           </tr>
         </thead>
         <tbody>
@@ -65,7 +69,7 @@ export function EvidenceTable({ records }: { records: EvidenceRecord[] }) {
               <tr key={record.id} className="border-b border-slate-100 align-top last:border-0">
                 <td className="px-3 py-2">
                   <span className="font-medium text-slate-800">
-                    {indicator?.label.en ?? record.indicatorKey}
+                    {indicator?.label[language] ?? record.indicatorKey}
                   </span>
                   <span className="ml-2 font-mono text-xs text-slate-400">
                     {provenance.indicatorCode}
@@ -95,10 +99,12 @@ export function EvidenceTable({ records }: { records: EvidenceRecord[] }) {
                 <td className="px-3 py-2 whitespace-nowrap text-slate-600">
                   {provenance.geoLevel === 'subnational' ? (
                     <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-medium text-emerald-800">
-                      subnational
+                      {t('geoLevel.subnational')}
                     </span>
                   ) : (
-                    <span className="text-xs">{provenance.geoLevel}</span>
+                    <span className="text-xs">
+                      {t(`geoLevel.${provenance.geoLevel}` as MessageKey)}
+                    </span>
                   )}
                 </td>
 
@@ -132,13 +138,13 @@ export function EvidenceTable({ records }: { records: EvidenceRecord[] }) {
                               : 'rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-700'
                           }
                         >
-                          {FLAG_LABELS[flag] ?? flag}
+                          {t(`quality.${flag}` as MessageKey)}
                         </span>
                       ))}
                     </div>
                   ) : null}
                   <p className="text-xs leading-relaxed text-slate-600">
-                    {record.quality.applicabilityNote || 'Direct measure, current.'}
+                    {record.quality.applicabilityNote || t('report.evidence.directMeasure')}
                   </p>
                 </td>
               </tr>

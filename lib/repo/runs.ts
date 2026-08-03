@@ -37,17 +37,17 @@ export type StoredRun = {
 }
 
 export type RunRepository = {
-  create(run: Omit<StoredRun, 'events'>): StoredRun
-  get(id: string): StoredRun | undefined
-  list(limit?: number): StoredRun[]
-  appendEvent(id: string, event: Omit<StoredEvent, 'seq' | 'at'>): void
+  create(run: Omit<StoredRun, 'events'>): Promise<StoredRun>
+  get(id: string): Promise<StoredRun | undefined>
+  list(limit?: number): Promise<StoredRun[]>
+  appendEvent(id: string, event: Omit<StoredEvent, 'seq' | 'at'>): Promise<void>
   complete(
     id: string,
     outcome: { report: Report; inputTokens: number; outputTokens: number; elapsedMs: number },
-  ): void
-  fail(id: string, error: string): void
+  ): Promise<void>
+  fail(id: string, error: string): Promise<void>
   /** Replaces a report after a human edit, preserving the revision trail. */
-  updateReport(id: string, report: Report): void
+  updateReport(id: string, report: Report): Promise<void>
 }
 
 /**
@@ -62,7 +62,7 @@ const runs: Map<string, StoredRun> = (globalStore.__rpmRuns ??= new Map())
 const MAX_RUNS = 50
 
 export const memoryRepository: RunRepository = {
-  create(run) {
+  async create(run) {
     const stored: StoredRun = { ...run, events: [] }
     runs.set(stored.id, stored)
 
@@ -75,17 +75,17 @@ export const memoryRepository: RunRepository = {
     return stored
   },
 
-  get(id) {
+  async get(id) {
     return runs.get(id)
   },
 
-  list(limit = 20) {
+  async list(limit = 20) {
     return [...runs.values()]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, limit)
   },
 
-  appendEvent(id, event) {
+  async appendEvent(id, event) {
     const run = runs.get(id)
     if (!run) return
     run.events.push({
@@ -96,7 +96,7 @@ export const memoryRepository: RunRepository = {
     if (run.status === 'queued') run.status = 'running'
   },
 
-  complete(id, outcome) {
+  async complete(id, outcome) {
     const run = runs.get(id)
     if (!run) return
     run.status = 'complete'
@@ -107,14 +107,14 @@ export const memoryRepository: RunRepository = {
     run.countryName = outcome.report.countryName
   },
 
-  fail(id, error) {
+  async fail(id, error) {
     const run = runs.get(id)
     if (!run) return
     run.status = 'failed'
     run.error = error
   },
 
-  updateReport(id, report) {
+  async updateReport(id, report) {
     const run = runs.get(id)
     if (!run) return
     run.report = report

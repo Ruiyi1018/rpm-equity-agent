@@ -1,6 +1,7 @@
 import type { EvidenceBundle } from '@/lib/domain/evidence'
 import { isMissing, spreadStats } from '@/lib/domain/evidence'
 import type { EquityParameter, ProjectStage } from '@/lib/domain/rubric'
+import type { Language } from '@/lib/domain/run'
 import { getIndicator } from '@/lib/evidence/catalogue'
 
 /**
@@ -150,6 +151,7 @@ export function renderEvidence(bundle: EvidenceBundle, indicatorKeys: string[]):
 export function renderParameters(
   parameters: EquityParameter[],
   addressed: Set<string>,
+  language: Language = 'en',
 ): string {
   return parameters
     .map((parameter) => {
@@ -164,7 +166,7 @@ export function renderParameters(
         : 'The submitted material does NOT address this. Unless the context makes it ' +
           'genuinely irrelevant, the verdict is not_reported and you must name the ' +
           'assumption this silence implies.'
-      return `PARAMETER ${parameter.id}\n  Question: ${parameter.question.en}\n  ${silence}\n  Criteria:\n${criteria}`
+      return `PARAMETER ${parameter.id}\n  Question: ${parameter.question[language]}\n  ${silence}\n  Criteria:\n${criteria}`
     })
     .join('\n\n')
 }

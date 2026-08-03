@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { EvidenceBundle } from '@/lib/domain/evidence'
 import type { EquityParameter, ProjectStage, RubricConfig } from '@/lib/domain/rubric'
 import { parametersForStage } from '@/lib/domain/rubric'
+import type { Language } from '@/lib/domain/run'
 import { completeJson } from '@/lib/llm/json'
 import { buildAllowedValues, guardObject, type NumericFinding } from '@/lib/llm/numeric-guard'
 import {
@@ -12,6 +13,7 @@ import {
   renderParameters,
   STAGE_FRAMING,
 } from '@/lib/llm/prompts/assess'
+import { withOutputLanguage } from '@/lib/llm/prompts/language'
 import type { ParsedProject } from './parse-project'
 
 /**
@@ -88,12 +90,14 @@ export async function assessParameters(
   stage: ProjectStage,
   parsed: ParsedProject,
   bundle: EvidenceBundle,
+  language: Language,
   onProgress?: (done: number, total: number) => void,
 ): Promise<AssessmentBatchResult> {
   const parameters = parametersForStage(rubric, stage)
   const addressed = new Set(parsed.parametersAddressed)
   const projectContext = buildProjectContext(parsed, bundle, stage)
   const allowed = buildAllowedValues(bundle)
+  const system = withOutputLanguage(ASSESS_SYSTEM, language)
 
   const assessments: SingleAssessment[] = []
   const failedParameterIds: string[] = []
@@ -114,13 +118,13 @@ export async function assessParameters(
     try {
       const result = await completeJson(
         [
-          { role: 'system', content: ASSESS_SYSTEM },
+          { role: 'system', content: system },
           {
             role: 'user',
             content: assessUserPrompt({
               projectContext,
               evidence: renderEvidence(bundle, indicatorKeys),
-              parameters: renderParameters(batch, addressed),
+              parameters: renderParameters(batch, addressed, language),
               batchSize: batch.length,
             }),
           },

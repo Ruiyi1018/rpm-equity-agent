@@ -1,9 +1,10 @@
 import { z } from 'zod'
-import type { IntakeForm } from '@/lib/domain/run'
+import type { IntakeForm, Language } from '@/lib/domain/run'
 import type { RubricConfig } from '@/lib/domain/rubric'
 import { activeParameters } from '@/lib/domain/rubric'
 import { completeJson, extractJsonObject } from '@/lib/llm/json'
 import { qwenLongIngestor } from '@/lib/llm/documents'
+import { withOutputLanguage } from '@/lib/llm/prompts/language'
 import {
   PARSE_SHAPE,
   describeForm,
@@ -70,9 +71,10 @@ export async function parseProject(
   rubric: RubricConfig,
   availableIndicatorKeys: string[],
   input: ParseInput,
+  language: Language,
 ): Promise<ParseResult> {
   const { form, pastedText, documentFileIds = [] } = input
-  const system = parseSystemPrompt(rubric, availableIndicatorKeys)
+  const system = withOutputLanguage(parseSystemPrompt(rubric, availableIndicatorKeys), language)
 
   const sections = [`STRUCTURED FORM\n${describeForm(form)}`]
   if (pastedText && pastedText.trim() !== '') {

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { AppShell, PageHeading } from '@/components/app-shell'
-import { memoryRepository } from '@/lib/repo/runs'
+import { getRepository } from '@/lib/repo'
 
 /**
  * Past assessments.
@@ -18,8 +18,8 @@ const RISK_STYLE: Record<string, string> = {
   critical: 'text-red-700',
 }
 
-export default function HistoryPage() {
-  const runs = memoryRepository.list(30)
+export default async function HistoryPage() {
+  const runs = await getRepository().list(30)
 
   return (
     <AppShell active="/history">

@@ -218,6 +218,76 @@ const en = {
   'auth.heading': 'Access',
   'auth.password': 'Access password',
   'auth.submit': 'Continue',
+
+  // Generated report — chrome, labels and short bridging text. The prose the
+  // model writes is already in the run's language; these are the fixed strings
+  // the report assembler and renderers place around it.
+  'report.docTitle': '{name} — equity assessment',
+  'report.export': 'Export HTML',
+  'report.exporting': 'Preparing…',
+  'report.projectStage': '{stage} stage',
+  'report.assessedOn': 'assessed {date}',
+
+  'report.stat.completenessDetail':
+    '{reported} of {assessed} parameters addressed. Across the reviewed literature the average was {field}%.',
+  'report.stat.highestRisk': 'Highest risk',
+  'report.stat.assumptions': 'Assumptions surfaced',
+  'report.stat.assumptionsDetail': 'Design decisions the material leaves unexamined.',
+
+  'report.def.monitoring': 'Monitoring',
+  'report.def.targetPopulation': 'Target population',
+  'report.def.explicitlyExcluded': 'Explicitly excluded',
+  'report.def.requiredOfParticipants': 'Required of participants',
+  'report.def.providedByProgramme': 'Provided by the programme',
+  'report.unsupportedClaims': 'Claims made without supporting evidence',
+
+  'report.context.intro':
+    'Sub-national figures from a single survey. Where the spread is wide, the national average is not a safe basis for judging whether the programme reaches its intended participants.',
+  'report.context.restOnNational': 'All findings below rest on national averages.',
+
+  'report.healthSystem.policy': 'Digital health policy',
+  'report.healthSystem.noRecord': 'no record for this country',
+
+  'report.risk.spans': 'Spans',
+  'report.risk.unexaminedHeading': 'Unexamined assumptions',
+  'report.risk.unexaminedIntro':
+    'Where the material says nothing, it assumes something. These are the assumptions this programme is making without stating them.',
+
+  'report.param.assumption': 'Assumption',
+  'report.param.affects': 'Affects',
+  'report.param.cites': 'Cites',
+  'report.param.reviewed': 'reviewed',
+  'report.param.untraceable': 'Untraceable figures in this assessment: {figures}',
+  'report.param.originally':
+    'Originally assessed as {verdict} by the model; changed by a reviewer.',
+
+  'report.evidence.retrievedFrom': '{count} indicators retrieved from {sources}.',
+  'report.evidence.couldNotEstablish': 'Could not be established',
+  'report.evidence.noneRetrieved': 'No indicators retrieved.',
+  'report.evidence.directMeasure': 'Direct measure, current.',
+  'evidence.level': 'Level',
+
+  'report.uncertainty.needsReview': 'Needs manual review:',
+  'report.uncertainty.needsReviewDetail':
+    '{ids} could not be assessed automatically and were not given a substituted verdict.',
+  'report.uncertainty.untraceableHeading': 'Figures that could not be traced to a source',
+  'report.uncertainty.inLocation': 'in {where}',
+  'report.uncertainty.allChecked':
+    'Every figure cited in this report was checked against the source it came from.',
+  'report.uncertainty.boundaries': 'Boundaries of this analysis',
+
+  'report.footer.rubric': 'Rubric {version}',
+  'report.footer.generated': 'generated {time}',
+  'report.footer.tokens': '{input} input / {output} output tokens',
+  'report.footer.attribution':
+    'Contextual indicators from the World Bank, the WHO Global Health Observatory and The DHS Program. The equity framework adapts the 11 parameters of Abejirinde et al., npj Digital Medicine 8:320 (2025), derived from PROGRESS-Plus and the digital determinants of health.',
+
+  'report.spread.areasCount': '{count} areas',
+  'report.spread.moreAreas': '… {count} more areas (median {median}) …',
+  'report.spread.ratioValue': '{ratio}× spread',
+  'report.spread.restNeutral': ' across areas. A national average would conceal this.',
+  'report.spread.restWorst':
+    ' across areas. {worst} is worst placed at {worstVal} against {bestVal} in {best} — a national average would conceal this.',
 } as const
 
 export type MessageKey = keyof typeof en
@@ -410,6 +480,70 @@ const zh: Record<MessageKey, string> = {
   'auth.heading': '访问',
   'auth.password': '访问密码',
   'auth.submit': '继续',
+
+  'report.docTitle': '{name} — 公平性评估',
+  'report.export': '导出 HTML',
+  'report.exporting': '正在准备…',
+  'report.projectStage': '{stage}',
+  'report.assessedOn': '评估于 {date}',
+
+  'report.stat.completenessDetail':
+    '{assessed} 项参数中有 {reported} 项得到说明。在已评审文献中平均为 {field}%。',
+  'report.stat.highestRisk': '最高风险',
+  'report.stat.assumptions': '揭示的假设',
+  'report.stat.assumptionsDetail': '材料未加检验的设计决策。',
+
+  'report.def.monitoring': '监测方式',
+  'report.def.targetPopulation': '目标人群',
+  'report.def.explicitlyExcluded': '明确排除',
+  'report.def.requiredOfParticipants': '对参与者的要求',
+  'report.def.providedByProgramme': '项目提供',
+  'report.unsupportedClaims': '缺乏支撑证据的表述',
+
+  'report.context.intro':
+    '次国家级数据来自单一调查。当地区间差距较大时，全国平均值不足以判断项目能否触及其目标参与者。',
+  'report.context.restOnNational': '以下所有结论均基于全国平均值。',
+
+  'report.healthSystem.policy': '数字健康政策',
+  'report.healthSystem.noRecord': '无该国记录',
+
+  'report.risk.spans': '涉及',
+  'report.risk.unexaminedHeading': '未经检验的假设',
+  'report.risk.unexaminedIntro':
+    '材料未提及之处，即隐含了某种假设。以下是本项目未加说明却已作出的假设。',
+
+  'report.param.assumption': '假设',
+  'report.param.affects': '影响群体',
+  'report.param.cites': '引用指标',
+  'report.param.reviewed': '已复核',
+  'report.param.untraceable': '本次评估中无法追溯的数字：{figures}',
+  'report.param.originally': '模型最初评为「{verdict}」，已由评审人修改。',
+
+  'report.evidence.retrievedFrom': '共从 {sources} 获取 {count} 项指标。',
+  'report.evidence.couldNotEstablish': '无法确定的指标',
+  'report.evidence.noneRetrieved': '未获取到指标。',
+  'report.evidence.directMeasure': '直接测量，且为最新。',
+  'evidence.level': '层级',
+
+  'report.uncertainty.needsReview': '需人工复核：',
+  'report.uncertainty.needsReviewDetail': '{ids} 无法自动评估，未作替代判定。',
+  'report.uncertainty.untraceableHeading': '无法追溯到来源的数字',
+  'report.uncertainty.inLocation': '出现于{where}',
+  'report.uncertainty.allChecked': '本报告引用的每一个数字都已与其来源核对。',
+  'report.uncertainty.boundaries': '本分析的边界',
+
+  'report.footer.rubric': '评估框架 {version}',
+  'report.footer.generated': '生成于 {time}',
+  'report.footer.tokens': '{input} 输入 / {output} 输出 tokens',
+  'report.footer.attribution':
+    '情境指标来自世界银行、世卫组织全球卫生观察站（WHO GHO）与 DHS Program。公平性框架改编自 Abejirinde 等人的 11 项参数（npj Digital Medicine 8:320 (2025)），源自 PROGRESS-Plus 与健康的数字决定因素。',
+
+  'report.spread.areasCount': '{count} 个地区',
+  'report.spread.moreAreas': '… 另有 {count} 个地区（中位数 {median}）…',
+  'report.spread.ratioValue': '{ratio}× 的差距',
+  'report.spread.restNeutral': '（各地区间）。全国平均值会掩盖这一点。',
+  'report.spread.restWorst':
+    '（各地区间）。{worst} 处境最差，为 {worstVal}，而 {best} 为 {bestVal}——全国平均值会掩盖这一点。',
 }
 
 const DICTIONARIES: Record<Language, Record<MessageKey, string>> = { en, zh }

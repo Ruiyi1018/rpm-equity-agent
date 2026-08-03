@@ -1,16 +1,22 @@
+import Link from 'next/link'
 import { AppShell, PageHeading } from '@/components/app-shell'
-import { DEFAULT_RUBRIC } from '@/lib/domain/default-rubric'
+import { getActiveRubric } from '@/lib/repo/rubric'
 import { getIndicator } from '@/lib/evidence/catalogue'
 
 /**
  * The evaluation framework, shown so a reader can see exactly what is being
  * assessed and where each criterion comes from before trusting a verdict.
+ *
+ * Shows the *active* rubric — the version an admin published, or the paper's
+ * default if none — so this page always matches what an assessment actually
+ * runs against. Dynamic, not static, because the active rubric can change.
  */
 
-export const dynamic = 'force-static'
+export const dynamic = 'force-dynamic'
 
-export default function RubricPage() {
-  const groups = [...DEFAULT_RUBRIC.groups].sort((a, b) => a.order - b.order)
+export default async function RubricPage() {
+  const rubric = await getActiveRubric()
+  const groups = [...rubric.groups].sort((a, b) => a.order - b.order)
 
   return (
     <AppShell active="/rubric">
@@ -21,17 +27,23 @@ export default function RubricPage() {
           published studies reported the same parameter."
       />
 
+      <p className="mb-6 text-sm">
+        <Link href="/admin/rubric" className="text-slate-600 underline hover:text-slate-900">
+          Edit framework / 编辑框架 →
+        </Link>
+      </p>
+
       <div className="mb-8 rounded-lg border border-slate-200 bg-white p-4">
         <dl className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
           <dt className="font-medium text-slate-600">Version</dt>
-          <dd className="font-mono text-xs text-slate-800">{DEFAULT_RUBRIC.version}</dd>
+          <dd className="font-mono text-xs text-slate-800">{rubric.version}</dd>
           <dt className="font-medium text-slate-600">Parameters</dt>
           <dd className="text-slate-800">
-            {DEFAULT_RUBRIC.parameters.length} ({
-              DEFAULT_RUBRIC.parameters.filter((p) => p.paperNumber !== null).length
+            {rubric.parameters.length} ({
+              rubric.parameters.filter((p) => p.paperNumber !== null).length
             }{' '}
             from the source framework, {
-              DEFAULT_RUBRIC.parameters.filter((p) => p.paperNumber === null).length
+              rubric.parameters.filter((p) => p.paperNumber === null).length
             }{' '}
             added locally)
           </dd>
@@ -43,7 +55,7 @@ export default function RubricPage() {
           <dd className="text-slate-700">
             Adapted from the 11 equity parameters of{' '}
             <a
-              href={`https://doi.org/${DEFAULT_RUBRIC.source.doi}`}
+              href={`https://doi.org/${rubric.source.doi}`}
               className="underline hover:text-slate-950"
               target="_blank"
               rel="noreferrer"
@@ -51,7 +63,7 @@ export default function RubricPage() {
               Abejirinde et al., npj Digital Medicine 8:320 (2025)
             </a>
             , derived from PROGRESS-Plus and the digital determinants of health, and based
-            on a review of {DEFAULT_RUBRIC.source.studiesReviewed} studies.
+            on a review of {rubric.source.studiesReviewed} studies.
           </dd>
         </dl>
       </div>
@@ -68,7 +80,7 @@ export default function RubricPage() {
 
       <div className="space-y-10">
         {groups.map((group) => {
-          const parameters = DEFAULT_RUBRIC.parameters.filter((p) => p.group === group.id)
+          const parameters = rubric.parameters.filter((p) => p.group === group.id)
           if (parameters.length === 0) return null
 
           return (

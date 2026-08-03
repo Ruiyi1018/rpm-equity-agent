@@ -77,7 +77,7 @@ export async function runAssessment(
     form,
     pastedText,
     documentFileIds,
-  })
+  }, language)
   inputTokens += parseResult.inputTokens
   outputTokens += parseResult.outputTokens
   const addressedCount = parseResult.parsed.parametersAddressed.length
@@ -138,6 +138,7 @@ export async function runAssessment(
     form.stage,
     parseResult.parsed,
     bundle,
+    language,
     (done, total) =>
       emit('assess_parameters', 'started', 'Assessing equity parameters', `batch ${done}/${total}`),
   )
@@ -170,6 +171,7 @@ export async function runAssessment(
     assessment.assessments,
     bundle,
     summary,
+    language,
   )
   inputTokens += synthesisResult.inputTokens
   outputTokens += synthesisResult.outputTokens

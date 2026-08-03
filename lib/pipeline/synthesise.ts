@@ -2,11 +2,13 @@ import { z } from 'zod'
 import type { EvidenceBundle } from '@/lib/domain/evidence'
 import { isMissing } from '@/lib/domain/evidence'
 import type { ProjectStage, RubricConfig } from '@/lib/domain/rubric'
+import type { Language } from '@/lib/domain/run'
 import { getIndicator } from '@/lib/evidence/catalogue'
 import type { QualitySummary } from '@/lib/evidence/quality'
 import { completeJson } from '@/lib/llm/json'
 import { buildAllowedValues, guardObject, type NumericFinding } from '@/lib/llm/numeric-guard'
 import { formatValue } from '@/lib/llm/prompts/assess'
+import { withOutputLanguage } from '@/lib/llm/prompts/language'
 import {
   SYNTHESIS_SHAPE,
   SYNTHESIS_SYSTEM,
@@ -180,10 +182,11 @@ export async function synthesise(
   assessments: SingleAssessment[],
   bundle: EvidenceBundle,
   summary: QualitySummary,
+  language: Language,
 ): Promise<SynthesisResult> {
   const result = await completeJson(
     [
-      { role: 'system', content: SYNTHESIS_SYSTEM },
+      { role: 'system', content: withOutputLanguage(SYNTHESIS_SYSTEM, language) },
       {
         role: 'user',
         content: synthesisUserPrompt({

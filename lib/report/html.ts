@@ -1,6 +1,8 @@
 import { isMissing, SOURCE_LABELS, spreadStats } from '@/lib/domain/evidence'
+import type { Language } from '@/lib/domain/run'
 import type { Verdict } from '@/lib/domain/rubric'
 import { getIndicator } from '@/lib/evidence/catalogue'
+import { type MessageKey, translate } from '@/lib/i18n/messages'
 import type { Report } from './build'
 
 /**
@@ -10,6 +12,10 @@ import type { Report } from './build'
  * emailed, and prints. This is the constraint that ruled out a charting library:
  * the one chart needed is a bar list, which is plain CSS and survives export
  * intact.
+ *
+ * Every fixed string is looked up in `report.language`, so the exported file
+ * matches the language the run was assessed in. The model-authored prose is
+ * already in that language; this covers the chrome around it.
  */
 
 function escapeHtml(value: string): string {
@@ -20,19 +26,8 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;')
 }
 
-const VERDICT_LABEL: Record<Verdict, string> = {
-  adequate: 'Adequate',
-  partial: 'Partial',
-  inadequate: 'Inadequate',
-  not_reported: 'Not reported',
-}
-
-const PRIORITY_LABEL = {
-  immediate: 'Immediate',
-  before_launch: 'Before launch',
-  monitor_during_implementation: 'Monitor during implementation',
-  later_optimisation: 'Later optimisation',
-} as const
+/** Bound translator: `translate` pinned to the report's language. */
+type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string
 
 const PRIORITY_ORDER = [
   'immediate',
@@ -106,7 +101,7 @@ tr:last-child td { border-bottom:none; }
   text-overflow:ellipsis; white-space:nowrap; }
 .bar-track { flex:1; height:.85rem; background:#f1f5f9; border-radius:.2rem;
   overflow:hidden; }
-.bar-fill { height:100%; border-radius:.2rem; }
+.bar-fill { display:block; height:100%; border-radius:.2rem; }
 .bar-bad { background:#f59e0b; } .bar-good { background:#10b981; }
 .bar-neutral { background:#94a3b8; }
 .bar-value { width:3.5rem; flex-shrink:0; text-align:right;
@@ -138,15 +133,23 @@ a { color:#475569; }
 `
 
 export function renderReportHtml(report: Report): string {
+  const lang = report.language
+  const t: Translate = (key, vars) => translate(lang, key, vars)
   const rc = report.parameters.reportingCompleteness
   const generated = new Date(report.generatedAt)
+  const dateLocale = lang === 'zh' ? 'zh-CN' : 'en-GB'
+  const assessedDate = generated.toLocaleDateString(dateLocale, {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
 
   return `<!doctype html>
-<html lang="${report.language}">
+<html lang="${lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(report.form.projectName)} — equity assessment</title>
+<title>${escapeHtml(t('report.docTitle', { name: report.form.projectName }))}</title>
 <style>${STYLES}</style>
 </head>
 <body>
@@ -156,62 +159,78 @@ export function renderReportHtml(report: Report): string {
 <p class="sub">
   ${escapeHtml(report.countryName)}${
     report.form.regionName ? ` · ${escapeHtml(report.form.regionName)}` : ''
-  } · ${escapeHtml(report.form.stage)} stage · assessed ${generated.toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  })}
+  } · ${escapeHtml(
+    t('report.projectStage', { stage: t(`form.stage.${report.form.stage}` as MessageKey) }),
+  )} · ${escapeHtml(t('report.assessedOn', { date: assessedDate }))}
 </p>
 
 <p class="headline">${escapeHtml(report.summary.headline)}</p>
 
 <div class="stats">
   <div class="stat">
-    <div class="label">Reporting completeness</div>
+    <div class="label">${escapeHtml(t('benchmark.completeness'))}</div>
     <div class="value">${rc.reportedPct}%</div>
-    <div class="detail">${rc.reported} of ${rc.assessed} parameters addressed. Across the
-      reviewed literature the average was ${rc.fieldReportedPct}%.</div>
+    <div class="detail">${escapeHtml(
+      t('report.stat.completenessDetail', {
+        reported: rc.reported,
+        assessed: rc.assessed,
+        field: rc.fieldReportedPct,
+      }),
+    )}</div>
   </div>
   <div class="stat">
-    <div class="label">Highest risk</div>
-    <div class="value">${report.riskAnalysis.highestRisk ?? '—'}</div>
+    <div class="label">${escapeHtml(t('report.stat.highestRisk'))}</div>
+    <div class="value">${
+      report.riskAnalysis.highestRisk
+        ? escapeHtml(t(`risk.${report.riskAnalysis.highestRisk}` as MessageKey))
+        : '—'
+    }</div>
     <div class="detail">${Object.entries(report.riskAnalysis.riskCounts)
       .filter(([, count]) => count > 0)
-      .map(([level, count]) => `${count} ${level}`)
-      .join(', ')}</div>
+      .map(([level, count]) => `${count} ${escapeHtml(t(`risk.${level}` as MessageKey))}`)
+      .join(lang === 'zh' ? '、' : ', ')}</div>
   </div>
   <div class="stat">
-    <div class="label">Assumptions surfaced</div>
+    <div class="label">${escapeHtml(t('report.stat.assumptions'))}</div>
     <div class="value">${report.riskAnalysis.surfacedAssumptions.length}</div>
-    <div class="detail">Design decisions the material leaves unexamined.</div>
+    <div class="detail">${escapeHtml(t('report.stat.assumptionsDetail'))}</div>
   </div>
 </div>
 
-<h2><span class="n">1</span>Project design summary</h2>
+<h2><span class="n">1</span>${escapeHtml(t('report.section.summary'))}</h2>
 <p>${escapeHtml(report.summary.projectSummary)}</p>
 <dl>
-  ${definition('Monitoring', report.summary.monitoring)}
-  ${definition('Target population', report.summary.targetPopulation)}
+  ${definition(t('report.def.monitoring'), report.summary.monitoring)}
+  ${definition(t('report.def.targetPopulation'), report.summary.targetPopulation)}
   ${
     report.summary.explicitExclusions.length > 0
-      ? definition('Explicitly excluded', report.summary.explicitExclusions.join('; '))
+      ? definition(
+          t('report.def.explicitlyExcluded'),
+          report.summary.explicitExclusions.join('; '),
+        )
       : ''
   }
   ${
     report.summary.participantRequirements.length > 0
-      ? definition('Required of participants', report.summary.participantRequirements.join('; '))
+      ? definition(
+          t('report.def.requiredOfParticipants'),
+          report.summary.participantRequirements.join('; '),
+        )
       : ''
   }
   ${
     report.summary.providedSupports.length > 0
-      ? definition('Provided by the programme', report.summary.providedSupports.join('; '))
+      ? definition(
+          t('report.def.providedByProgramme'),
+          report.summary.providedSupports.join('; '),
+        )
       : ''
   }
 </dl>
 ${
   report.summary.unsupportedClaims.length > 0
     ? `<div class="callout callout-warn">
-        <strong>Claims made without supporting evidence</strong>
+        <strong>${escapeHtml(t('report.unsupportedClaims'))}</strong>
         <ul class="plain" style="margin-top:.4rem">${report.summary.unsupportedClaims
           .map((claim) => `<li>${escapeHtml(claim)}</li>`)
           .join('')}</ul>
@@ -219,29 +238,31 @@ ${
     : ''
 }
 
-<h2><span class="n">2</span>Local population and digital environment</h2>
+<h2><span class="n">2</span>${escapeHtml(t('report.section.context'))}</h2>
 ${
   report.context.spreads.length > 0
-    ? report.context.spreads.map(renderSpread).join('')
+    ? report.context.spreads.map((spread) => renderSpread(spread, t, lang)).join('')
     : report.context.subnationalUnavailableReason
       ? `<p class="callout callout-warn">${escapeHtml(
           report.context.subnationalUnavailableReason,
-        )} All findings below rest on national averages.</p>`
+        )} ${escapeHtml(t('report.context.restOnNational'))}</p>`
       : ''
 }
-${renderEvidenceTable(report.context.records)}
+${renderEvidenceTable(report.context.records, t, lang)}
 
-<h2><span class="n">3</span>Health system and policy environment</h2>
-${renderEvidenceTable(report.healthSystem.records)}
+<h2><span class="n">3</span>${escapeHtml(t('report.section.healthSystem'))}</h2>
+${renderEvidenceTable(report.healthSystem.records, t, lang)}
 ${
   report.healthSystem.policyRecords.length > 0
-    ? `<h3>Digital health policy</h3>
+    ? `<h3>${escapeHtml(t('report.healthSystem.policy'))}</h3>
        <ul class="plain">${report.healthSystem.policyRecords
          .map((record) => {
-           const name = getIndicator(record.indicatorKey)?.label.en ?? record.indicatorKey
+           const name = getIndicator(record.indicatorKey)?.label[lang] ?? record.indicatorKey
            const observation = record.observation
            if (isMissing(observation)) {
-             return `<li>${escapeHtml(name)}: <span class="note">no record for this country</span></li>`
+             return `<li>${escapeHtml(name)}: <span class="note">${escapeHtml(
+               t('report.healthSystem.noRecord'),
+             )}</span></li>`
            }
            if (observation.kind === 'categorical') {
              return `<li>${escapeHtml(name)}: <strong>${escapeHtml(observation.value)}</strong>
@@ -253,14 +274,16 @@ ${
     : ''
 }
 
-<h2><span class="n">4</span>Equity risk analysis</h2>
+<h2><span class="n">4</span>${escapeHtml(t('report.section.riskAnalysis'))}</h2>
 ${report.riskAnalysis.crossCuttingFindings
   .map(
     (finding) => `<div class="finding">
       <p style="margin:0">${escapeHtml(finding.finding)}</p>
       ${
         finding.relatedParameterIds.length > 0
-          ? `<p class="spans">Spans: ${escapeHtml(finding.relatedParameterIds.join(', '))}</p>`
+          ? `<p class="spans">${escapeHtml(t('report.risk.spans'))}: ${escapeHtml(
+              finding.relatedParameterIds.join(', '),
+            )}</p>`
           : ''
       }
     </div>`,
@@ -269,10 +292,10 @@ ${report.riskAnalysis.crossCuttingFindings
 ${
   report.riskAnalysis.surfacedAssumptions.length > 0
     ? `<div class="callout callout-dark">
-        <div class="k">Unexamined assumptions</div>
-        <p class="note" style="color:#94a3b8;margin:.3rem 0 .6rem">Where the material says
-          nothing, it assumes something. These are the assumptions this programme makes
-          without stating them.</p>
+        <div class="k">${escapeHtml(t('report.risk.unexaminedHeading'))}</div>
+        <p class="note" style="color:#94a3b8;margin:.3rem 0 .6rem">${escapeHtml(
+          t('report.risk.unexaminedIntro'),
+        )}</p>
         <ul class="plain">${report.riskAnalysis.surfacedAssumptions
           .map(
             (item) =>
@@ -285,15 +308,15 @@ ${
     : ''
 }
 
-<h2><span class="n">5</span>Parameter-by-parameter assessment</h2>
+<h2><span class="n">5</span>${escapeHtml(t('report.section.parameters'))}</h2>
 <div class="tags" style="margin-bottom:.9rem">
-${(Object.keys(VERDICT_LABEL) as Verdict[])
+${(['adequate', 'partial', 'inadequate', 'not_reported'] as Verdict[])
   .filter((verdict) => report.parameters.verdictCounts[verdict] > 0)
   .map(
     (verdict) =>
-      `<span class="tag v-${verdict}">${report.parameters.verdictCounts[verdict]} ${VERDICT_LABEL[
-        verdict
-      ].toLowerCase()}</span>`,
+      `<span class="tag v-${verdict}">${report.parameters.verdictCounts[verdict]} ${escapeHtml(
+        t(`verdict.${verdict}` as MessageKey),
+      )}</span>`,
   )
   .join('')}
 </div>
@@ -302,29 +325,37 @@ ${report.parameters.assessed
     const a = item.assessment
     return `<div class="card">
       <div class="tags">
-        <strong>${escapeHtml(item.label.en)}</strong>
-        <span class="tag v-${a.verdict}">${VERDICT_LABEL[a.verdict]}</span>
-        <span class="risk r-${a.riskLevel}">${a.riskLevel} risk</span>
-        <span class="conf">${a.confidence} confidence</span>
+        <strong>${escapeHtml(item.label[lang])}</strong>
+        <span class="tag v-${a.verdict}">${escapeHtml(t(`verdict.${a.verdict}` as MessageKey))}</span>
+        <span class="risk r-${a.riskLevel}">${escapeHtml(t(`risk.${a.riskLevel}` as MessageKey))}</span>
+        <span class="conf">${escapeHtml(t(`confidence.${a.confidence}` as MessageKey))}</span>
       </div>
       ${item.paperWording ? `<p class="paper-wording">${escapeHtml(item.paperWording)}</p>` : ''}
       <p>${escapeHtml(a.rationale)}</p>
       ${
         a.assumptionSurfaced
-          ? `<div class="assumption"><div class="k">Assumption</div>${escapeHtml(
-              a.assumptionSurfaced,
-            )}</div>`
+          ? `<div class="assumption"><div class="k">${escapeHtml(
+              t('report.param.assumption'),
+            )}</div>${escapeHtml(a.assumptionSurfaced)}</div>`
           : ''
       }
       <dl>
-        ${a.affectedGroups.length > 0 ? definition('Affects', a.affectedGroups.join(', ')) : ''}
-        ${a.informationNeeded ? definition('Information needed', a.informationNeeded) : ''}
+        ${
+          a.affectedGroups.length > 0
+            ? definition(t('report.param.affects'), a.affectedGroups.join(', '))
+            : ''
+        }
+        ${
+          a.informationNeeded
+            ? definition(t('rec.informationNeeded'), a.informationNeeded)
+            : ''
+        }
         ${
           item.citations.length > 0
             ? definition(
-                'Cites',
+                t('report.param.cites'),
                 item.citations
-                  .map((r) => getIndicator(r.indicatorKey)?.label.en ?? r.indicatorKey)
+                  .map((r) => getIndicator(r.indicatorKey)?.label[lang] ?? r.indicatorKey)
                   .join(', '),
               )
             : ''
@@ -333,61 +364,69 @@ ${report.parameters.assessed
       ${item.benchmarkNote ? `<p class="bench">${escapeHtml(item.benchmarkNote)}</p>` : ''}
       ${
         item.numericFindings.length > 0
-          ? `<p class="callout callout-bad" style="margin:.6rem 0 0">Untraceable figures:
-             ${escapeHtml(item.numericFindings.map((f) => f.literal).join(', '))}</p>`
+          ? `<p class="callout callout-bad" style="margin:.6rem 0 0">${escapeHtml(
+              t('report.param.untraceable', {
+                figures: item.numericFindings.map((f) => f.literal).join(', '),
+              }),
+            )}</p>`
           : ''
       }
     </div>`
   })
   .join('')}
 
-<h2><span class="n">6</span>Evidence sources and data quality</h2>
-<p class="note">${report.evidence.records.length} indicators retrieved from ${escapeHtml(
-    report.evidence.sources
-      .map(
-        (s) =>
-          `${SOURCE_LABELS[s.source as keyof typeof SOURCE_LABELS] ?? s.source} (${s.count})`,
-      )
-      .join(', '),
-  )}.</p>
-${renderEvidenceTable(report.evidence.records)}
+<h2><span class="n">6</span>${escapeHtml(t('report.section.evidence'))}</h2>
+<p class="note">${escapeHtml(
+    t('report.evidence.retrievedFrom', {
+      count: report.evidence.records.length,
+      sources: report.evidence.sources
+        .map(
+          (s) =>
+            `${SOURCE_LABELS[s.source as keyof typeof SOURCE_LABELS] ?? s.source} (${s.count})`,
+        )
+        .join(lang === 'zh' ? '、' : ', '),
+    }),
+  )}</p>
+${renderEvidenceTable(report.evidence.records, t, lang)}
 ${
   report.evidence.missing.length > 0
-    ? `<h3>Could not be established</h3>
+    ? `<h3>${escapeHtml(t('report.evidence.couldNotEstablish'))}</h3>
        <ul class="plain">${report.evidence.missing
          .map((record) => {
            const observation = record.observation
            if (!isMissing(observation)) return ''
-           const name = getIndicator(record.indicatorKey)?.label.en ?? record.indicatorKey
+           const name = getIndicator(record.indicatorKey)?.label[lang] ?? record.indicatorKey
            return `<li><strong>${escapeHtml(name)}</strong> — ${escapeHtml(observation.detail)}</li>`
          })
          .join('')}</ul>`
     : ''
 }
 
-<h2><span class="n">7</span>Prioritised recommendations</h2>
+<h2><span class="n">7</span>${escapeHtml(t('report.section.recommendations'))}</h2>
 ${PRIORITY_ORDER.map((priority) => {
   const items = report.recommendations.filter((r) => r.priority === priority)
   if (items.length === 0) return ''
-  return `<h3>${PRIORITY_LABEL[priority]} <span class="note">(${items.length})</span></h3>
+  return `<h3>${escapeHtml(
+    t(`rec.priority.${priority}` as MessageKey),
+  )} <span class="note">(${items.length})</span></h3>
   ${items
     .map(
       (rec) => `<div class="card">
       <p style="font-weight:500;margin:0">${escapeHtml(rec.measure)}</p>
       <dl>
-        ${definition('Risk addressed', rec.risk)}
+        ${definition(t('rec.risk'), rec.risk)}
         ${
           rec.affectedGroups.length > 0
-            ? definition('Affected groups', rec.affectedGroups.join(', '))
+            ? definition(t('rec.affectedGroups'), rec.affectedGroups.join(', '))
             : ''
         }
-        ${rec.informationNeeded ? definition('Information needed', rec.informationNeeded) : ''}
+        ${rec.informationNeeded ? definition(t('rec.informationNeeded'), rec.informationNeeded) : ''}
         ${
           rec.citedIndicatorKeys.length > 0
             ? definition(
-                'Evidence basis',
+                t('rec.evidenceBasis'),
                 rec.citedIndicatorKeys
-                  .map((key) => getIndicator(key)?.label.en ?? key)
+                  .map((key) => getIndicator(key)?.label[lang] ?? key)
                   .join(', '),
               )
             : ''
@@ -398,44 +437,47 @@ ${PRIORITY_ORDER.map((priority) => {
     .join('')}`
 }).join('')}
 
-<h2><span class="n">8</span>Uncertainty and limitations</h2>
+<h2><span class="n">8</span>${escapeHtml(t('report.section.uncertainty'))}</h2>
 <ul class="plain">${report.uncertainty.statements
     .map((statement) => `<li>${escapeHtml(statement)}</li>`)
     .join('')}</ul>
 ${
   report.uncertainty.failedParameterIds.length > 0
-    ? `<p class="callout callout-warn"><strong>Needs manual review:</strong>
-       ${escapeHtml(report.uncertainty.failedParameterIds.join(', '))} could not be assessed
-       automatically and were not given a substituted verdict.</p>`
+    ? `<p class="callout callout-warn"><strong>${escapeHtml(
+        t('report.uncertainty.needsReview'),
+      )}</strong>
+       ${escapeHtml(
+         t('report.uncertainty.needsReviewDetail', {
+           ids: report.uncertainty.failedParameterIds.join(', '),
+         }),
+       )}</p>`
     : ''
 }
 ${
   report.uncertainty.unsupportedFigures.length > 0
     ? `<div class="callout callout-bad">
-        <strong>Figures that could not be traced to a source</strong>
+        <strong>${escapeHtml(t('report.uncertainty.untraceableHeading'))}</strong>
         <ul class="plain" style="margin-top:.4rem">${report.uncertainty.unsupportedFigures
           .map(
             (figure) =>
-              `<li><strong>${escapeHtml(figure.literal)}</strong> in ${escapeHtml(
-                figure.where,
+              `<li><strong>${escapeHtml(figure.literal)}</strong> ${escapeHtml(
+                t('report.uncertainty.inLocation', { where: figure.where }),
               )}: “${escapeHtml(figure.context)}”</li>`,
           )
           .join('')}</ul>
       </div>`
-    : `<p class="callout callout-ok">Every figure cited in this report was checked against
-       the source it came from.</p>`
+    : `<p class="callout callout-ok">${escapeHtml(t('report.uncertainty.allChecked'))}</p>`
 }
-<h3>Boundaries of this analysis</h3>
+<h3>${escapeHtml(t('report.uncertainty.boundaries'))}</h3>
 <ul class="plain">${report.uncertainty.aiBoundaries
     .map((boundary) => `<li>${escapeHtml(boundary)}</li>`)
     .join('')}</ul>
 
 <footer>
-  Rubric ${escapeHtml(report.rubricVersion)} · generated ${generated.toISOString()}<br>
-  Contextual indicators from the World Bank, the WHO Global Health Observatory and
-  The DHS Program. The equity framework adapts the 11 parameters of Abejirinde et al.,
-  npj Digital Medicine 8:320 (2025), derived from PROGRESS-Plus and the digital
-  determinants of health.
+  ${escapeHtml(t('report.footer.rubric', { version: report.rubricVersion }))} · ${escapeHtml(
+    t('report.footer.generated', { time: generated.toISOString() }),
+  )}<br>
+  ${escapeHtml(t('report.footer.attribution'))}
 </footer>
 
 </div>
@@ -447,7 +489,11 @@ function definition(label: string, value: string): string {
   return `<div><dt>${escapeHtml(label)}:</dt><dd>${escapeHtml(value)}</dd></div>`
 }
 
-function renderSpread(spread: Report['context']['spreads'][number]): string {
+function renderSpread(
+  spread: Report['context']['spreads'][number],
+  t: Translate,
+  lang: Language,
+): string {
   const stats = spreadStats(spread)
   const indicator = getIndicator(spread.indicatorKey)
   const polarity = indicator?.polarity ?? 'neutral'
@@ -482,42 +528,53 @@ function renderSpread(spread: Report['context']['spreads'][number]): string {
   const worst = polarity === 'higher_is_worse' ? stats.max : stats.min
   const best = polarity === 'higher_is_worse' ? stats.min : stats.max
 
+  const ratioSentence =
+    stats.ratio !== null && stats.ratio >= 1.3
+      ? `<p class="note" style="border-top:1px solid #f1f5f9;margin-top:.6rem;padding-top:.5rem">` +
+        `<strong>${escapeHtml(t('report.spread.ratioValue', { ratio: stats.ratio.toFixed(1) }))}</strong>` +
+        escapeHtml(
+          polarity === 'neutral'
+            ? t('report.spread.restNeutral')
+            : t('report.spread.restWorst', {
+                worst: worst.areaName,
+                worstVal: format(worst.value),
+                bestVal: format(best.value),
+                best: best.areaName,
+              }),
+        ) +
+        `</p>`
+      : ''
+
   return `<div class="spread">
     <h4>${escapeHtml(spread.indicatorName)}</h4>
-    <p class="meta">${escapeHtml(spread.surveyId)} · ${spread.areas.length} areas · ${escapeHtml(
-      spread.unit,
-    )}</p>
+    <p class="meta">${escapeHtml(spread.surveyId)} · ${escapeHtml(
+      t('report.spread.areasCount', { count: spread.areas.length }),
+    )} · ${escapeHtml(spread.unit)}</p>
     ${lowest.map((area) => bar(area, toneFor('lowest'))).join('')}
     ${
       hidden > 0
-        ? `<p class="ellipsis">… ${hidden} more areas (median ${format(stats.median)}) …</p>`
+        ? `<p class="ellipsis">${escapeHtml(
+            t('report.spread.moreAreas', { count: hidden, median: format(stats.median) }),
+          )}</p>`
         : ''
     }
     ${highest.map((area) => bar(area, toneFor('highest'))).join('')}
-    ${
-      stats.ratio !== null && stats.ratio >= 1.3
-        ? `<p class="note" style="border-top:1px solid #f1f5f9;margin-top:.6rem;padding-top:.5rem">
-           <strong>${stats.ratio.toFixed(1)}× spread</strong> across areas.${
-             polarity === 'neutral'
-               ? ' A national average would conceal this.'
-               : ` ${escapeHtml(worst.areaName)} is worst placed at ${format(
-                   worst.value,
-                 )} against ${format(best.value)} in ${escapeHtml(
-                   best.areaName,
-                 )} — a national average would conceal this.`
-           }</p>`
-        : ''
-    }
+    ${ratioSentence}
   </div>`
 }
 
-function renderEvidenceTable(records: Report['evidence']['records']): string {
-  if (records.length === 0) return '<p class="note">No indicators retrieved.</p>'
+function renderEvidenceTable(
+  records: Report['evidence']['records'],
+  t: Translate,
+  lang: Language,
+): string {
+  if (records.length === 0) return `<p class="note">${escapeHtml(t('report.evidence.noneRetrieved'))}</p>`
 
   return `<table>
     <thead><tr>
-      <th>Indicator</th><th>Value</th><th>Year</th><th>Level</th>
-      <th>Source</th><th>Applicability</th>
+      <th>${escapeHtml(t('evidence.indicator'))}</th><th>${escapeHtml(t('evidence.value'))}</th>
+      <th>${escapeHtml(t('common.year'))}</th><th>${escapeHtml(t('evidence.level'))}</th>
+      <th>${escapeHtml(t('common.source'))}</th><th>${escapeHtml(t('evidence.applicability'))}</th>
     </tr></thead>
     <tbody>${records
       .map((record) => {
@@ -535,25 +592,26 @@ function renderEvidenceTable(records: Report['evidence']['records']): string {
                   : observation.value.toFixed(1)
               } ${escapeHtml(observation.unit)}`
 
+        const geoLevelKey = `geoLevel.${provenance.geoLevel}` as MessageKey
         const flags = record.quality.flags
           .map(
             (flag) =>
               `<span class="flag${
                 flag === 'stale' || flag === 'non_response' ? ' flag-warn' : ''
-              }">${escapeHtml(flag.replace(/_/g, ' '))}</span>`,
+              }">${escapeHtml(t(`quality.${flag}` as MessageKey))}</span>`,
           )
           .join('')
 
         return `<tr>
-          <td>${escapeHtml(indicator?.label.en ?? record.indicatorKey)}</td>
+          <td>${escapeHtml(indicator?.label[lang] ?? record.indicatorKey)}</td>
           <td>${value}</td>
           <td>${provenance.year ?? '—'}</td>
-          <td>${escapeHtml(provenance.geoLevel)}</td>
+          <td>${escapeHtml(t(geoLevelKey))}</td>
           <td><a href="${escapeHtml(provenance.sourceUrl)}">${escapeHtml(
             provenance.source.replace(/_/g, ' '),
           )}</a></td>
           <td>${flags}<span class="note">${escapeHtml(
-            record.quality.applicabilityNote || 'Direct measure, current.',
+            record.quality.applicabilityNote || t('report.evidence.directMeasure'),
           )}</span></td>
         </tr>`
       })

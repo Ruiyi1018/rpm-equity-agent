@@ -2,9 +2,11 @@
 
 import { useState } from 'react'
 import { isMissing, spreadStats, SOURCE_LABELS } from '@/lib/domain/evidence'
+import type { Language } from '@/lib/domain/run'
 import type { RiskLevel, Verdict } from '@/lib/domain/rubric'
 import type { AssessedParameter, Report } from '@/lib/report/build'
 import { getIndicator } from '@/lib/evidence/catalogue'
+import { type MessageKey, translate } from '@/lib/i18n/messages'
 import { SpreadChart } from '@/components/spread-chart'
 import { EvidenceTable } from '@/components/evidence-table'
 import { AssessmentEditor } from '@/components/assessment-editor'
@@ -19,28 +21,20 @@ import { AssessmentEditor } from '@/components/assessment-editor'
  *   same visual weight as an adverse verdict — never as an empty cell.
  * - Each verdict sits beside what the published literature reported, so a reader
  *   can see whether a gap is exceptional or the norm.
+ *
+ * All fixed strings resolve in `report.language`; the model-authored prose is
+ * already in that language.
  */
 
-const VERDICT_LABEL: Record<Verdict, string> = {
-  adequate: 'Adequate',
-  partial: 'Partial',
-  inadequate: 'Inadequate',
-  not_reported: 'Not reported',
-}
+type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string
 
+/** Colours by verdict; independent of language, so kept as a plain map. */
 const VERDICT_STYLE: Record<Verdict, string> = {
   adequate: 'bg-emerald-100 text-emerald-900',
   partial: 'bg-amber-100 text-amber-900',
   inadequate: 'bg-red-100 text-red-900',
   /** Slate, not grey-as-absent: this is a finding, not a blank. */
   not_reported: 'bg-slate-800 text-white',
-}
-
-const RISK_LABEL: Record<RiskLevel, string> = {
-  low: 'Low',
-  moderate: 'Moderate',
-  high: 'High',
-  critical: 'Critical',
 }
 
 const RISK_STYLE: Record<RiskLevel, string> = {
@@ -50,12 +44,7 @@ const RISK_STYLE: Record<RiskLevel, string> = {
   critical: 'text-red-700',
 }
 
-const PRIORITY_LABEL = {
-  immediate: 'Immediate',
-  before_launch: 'Before launch',
-  monitor_during_implementation: 'Monitor during implementation',
-  later_optimisation: 'Later optimisation',
-} as const
+const VERDICT_ORDER: Verdict[] = ['adequate', 'partial', 'inadequate', 'not_reported']
 
 const PRIORITY_ORDER = [
   'immediate',
@@ -77,6 +66,8 @@ export function ReportView({
   onRefresh?: () => void
 }) {
   const [exporting, setExporting] = useState(false)
+  const lang = report.language
+  const t: Translate = (key, vars) => translate(lang, key, vars)
 
   const exportHtml = async () => {
     setExporting(true)
@@ -99,6 +90,10 @@ export function ReportView({
   }
 
   const rc = report.parameters.reportingCompleteness
+  const assessedDate = new Date(report.generatedAt).toLocaleDateString(
+    lang === 'zh' ? 'zh-CN' : 'en-GB',
+    { day: 'numeric', month: 'long', year: 'numeric' },
+  )
 
   return (
     <article className="space-y-12">
@@ -112,12 +107,10 @@ export function ReportView({
             <p className="mt-1 text-sm text-slate-600">
               {report.countryName}
               {report.form.regionName ? ` · ${report.form.regionName}` : ''} ·{' '}
-              {report.form.stage} stage · assessed{' '}
-              {new Date(report.generatedAt).toLocaleDateString('en-GB', {
-                day: 'numeric',
-                month: 'long',
-                year: 'numeric',
-              })}
+              {t('report.projectStage', {
+                stage: t(`form.stage.${report.form.stage}` as MessageKey),
+              })}{' '}
+              · {t('report.assessedOn', { date: assessedDate })}
             </p>
           </div>
           <button
@@ -126,7 +119,7 @@ export function ReportView({
             disabled={exporting}
             className="shrink-0 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60"
           >
-            {exporting ? 'Preparing…' : 'Export HTML'}
+            {exporting ? t('report.exporting') : t('report.export')}
           </button>
         </div>
 
@@ -138,46 +131,57 @@ export function ReportView({
       {/* At-a-glance figures */}
       <section className="grid gap-4 sm:grid-cols-3">
         <Statistic
-          label="Reporting completeness"
+          label={t('benchmark.completeness')}
           value={`${rc.reportedPct}%`}
-          detail={`${rc.reported} of ${rc.assessed} parameters addressed. Across the reviewed literature the average was ${rc.fieldReportedPct}%.`}
+          detail={t('report.stat.completenessDetail', {
+            reported: rc.reported,
+            assessed: rc.assessed,
+            field: rc.fieldReportedPct,
+          })}
         />
         <Statistic
-          label="Highest risk"
-          value={report.riskAnalysis.highestRisk ? RISK_LABEL[report.riskAnalysis.highestRisk] : '—'}
+          label={t('report.stat.highestRisk')}
+          value={
+            report.riskAnalysis.highestRisk
+              ? t(`risk.${report.riskAnalysis.highestRisk}` as MessageKey)
+              : '—'
+          }
           detail={Object.entries(report.riskAnalysis.riskCounts)
             .filter(([, count]) => count > 0)
-            .map(([level, count]) => `${count} ${level}`)
-            .join(', ')}
+            .map(([level, count]) => `${count} ${t(`risk.${level}` as MessageKey)}`)
+            .join(lang === 'zh' ? '、' : ', ')}
         />
         <Statistic
-          label="Assumptions surfaced"
+          label={t('report.stat.assumptions')}
           value={String(report.riskAnalysis.surfacedAssumptions.length)}
-          detail="Design decisions the material leaves unexamined."
+          detail={t('report.stat.assumptionsDetail')}
         />
       </section>
 
-      <Section n={1} title="Project design summary">
+      <Section n={1} title={t('report.section.summary')}>
         <p className="text-sm leading-relaxed text-slate-700">{report.summary.projectSummary}</p>
         <dl className="mt-4 space-y-3 text-sm">
-          <DefinitionRow label="Monitoring" value={report.summary.monitoring} />
-          <DefinitionRow label="Target population" value={report.summary.targetPopulation} />
+          <DefinitionRow label={t('report.def.monitoring')} value={report.summary.monitoring} />
+          <DefinitionRow
+            label={t('report.def.targetPopulation')}
+            value={report.summary.targetPopulation}
+          />
           {report.summary.explicitExclusions.length > 0 ? (
             <DefinitionRow
-              label="Explicitly excluded"
+              label={t('report.def.explicitlyExcluded')}
               value={report.summary.explicitExclusions.join('; ')}
               emphasis
             />
           ) : null}
           {report.summary.participantRequirements.length > 0 ? (
             <DefinitionRow
-              label="Required of participants"
+              label={t('report.def.requiredOfParticipants')}
               value={report.summary.participantRequirements.join('; ')}
             />
           ) : null}
           {report.summary.providedSupports.length > 0 ? (
             <DefinitionRow
-              label="Provided by the programme"
+              label={t('report.def.providedByProgramme')}
               value={report.summary.providedSupports.join('; ')}
             />
           ) : null}
@@ -186,7 +190,7 @@ export function ReportView({
         {report.summary.unsupportedClaims.length > 0 ? (
           <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-amber-900">
-              Claims made without supporting evidence
+              {t('report.unsupportedClaims')}
             </p>
             <ul className="mt-1.5 space-y-1">
               {report.summary.unsupportedClaims.map((claim) => (
@@ -199,13 +203,11 @@ export function ReportView({
         ) : null}
       </Section>
 
-      <Section n={2} title="Local population and digital environment">
+      <Section n={2} title={t('report.section.context')}>
         {report.context.spreads.length > 0 ? (
           <>
             <p className="mb-4 text-sm leading-relaxed text-slate-600">
-              Sub-national figures from a single survey. Where the spread is wide, the
-              national average is not a safe basis for judging whether the programme
-              reaches its intended participants.
+              {t('report.context.intro')}
             </p>
             <div className="mb-6 grid gap-6 lg:grid-cols-3">
               {report.context.spreads.map((spread) => (
@@ -213,27 +215,27 @@ export function ReportView({
                   key={spread.indicatorKey}
                   spread={spread}
                   stats={spreadStats(spread)}
+                  language={lang}
                 />
               ))}
             </div>
           </>
         ) : report.context.subnationalUnavailableReason ? (
           <p className="mb-4 rounded-md border border-slate-300 bg-slate-50 p-3 text-sm text-slate-700">
-            {report.context.subnationalUnavailableReason} All findings below rest on
-            national averages.
+            {report.context.subnationalUnavailableReason} {t('report.context.restOnNational')}
           </p>
         ) : null}
 
-        <EvidenceTable records={report.context.records} />
+        <EvidenceTable records={report.context.records} language={lang} />
       </Section>
 
-      <Section n={3} title="Health system and policy environment">
-        <EvidenceTable records={report.healthSystem.records} />
+      <Section n={3} title={t('report.section.healthSystem')}>
+        <EvidenceTable records={report.healthSystem.records} language={lang} />
 
         {report.healthSystem.policyRecords.length > 0 ? (
           <div className="mt-5">
             <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
-              Digital health policy
+              {t('report.healthSystem.policy')}
             </h4>
             <ul className="space-y-1.5">
               {report.healthSystem.policyRecords.map((record) => {
@@ -242,10 +244,10 @@ export function ReportView({
                 return (
                   <li key={record.id} className="flex flex-wrap gap-x-2 text-sm">
                     <span className="text-slate-600">
-                      {indicator?.label.en ?? record.indicatorKey}:
+                      {indicator?.label[lang] ?? record.indicatorKey}:
                     </span>
                     {isMissing(observation) ? (
-                      <span className="text-slate-400">no record for this country</span>
+                      <span className="text-slate-400">{t('report.healthSystem.noRecord')}</span>
                     ) : observation.kind === 'categorical' ? (
                       <>
                         <span
@@ -270,14 +272,14 @@ export function ReportView({
         ) : null}
       </Section>
 
-      <Section n={4} title="Equity risk analysis">
+      <Section n={4} title={t('report.section.riskAnalysis')}>
         <div className="space-y-4">
           {report.riskAnalysis.crossCuttingFindings.map((finding, index) => (
             <div key={index} className="border-l-2 border-slate-300 pl-4">
               <p className="text-sm leading-relaxed text-slate-800">{finding.finding}</p>
               {finding.relatedParameterIds.length > 0 ? (
                 <p className="mt-1 text-xs text-slate-500">
-                  Spans: {finding.relatedParameterIds.join(', ')}
+                  {t('report.risk.spans')}: {finding.relatedParameterIds.join(', ')}
                 </p>
               ) : null}
             </div>
@@ -287,11 +289,10 @@ export function ReportView({
         {report.riskAnalysis.surfacedAssumptions.length > 0 ? (
           <div className="mt-6 rounded-lg border border-slate-800 bg-slate-900 p-4 text-slate-100">
             <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-300">
-              Unexamined assumptions
+              {t('report.risk.unexaminedHeading')}
             </h4>
             <p className="mt-1 text-xs leading-relaxed text-slate-400">
-              Where the material says nothing, it assumes something. These are the
-              assumptions this programme is making without stating them.
+              {t('report.risk.unexaminedIntro')}
             </p>
             <ul className="mt-3 space-y-2.5">
               {report.riskAnalysis.surfacedAssumptions.map((item) => (
@@ -308,9 +309,9 @@ export function ReportView({
         ) : null}
       </Section>
 
-      <Section n={5} title="Parameter-by-parameter assessment">
+      <Section n={5} title={t('report.section.parameters')}>
         <div className="mb-4 flex flex-wrap gap-2">
-          {(Object.keys(VERDICT_LABEL) as Verdict[]).map((verdict) => {
+          {VERDICT_ORDER.map((verdict) => {
             const count = report.parameters.verdictCounts[verdict]
             if (count === 0) return null
             return (
@@ -318,7 +319,7 @@ export function ReportView({
                 key={verdict}
                 className={`rounded px-2 py-1 text-xs font-medium ${VERDICT_STYLE[verdict]}`}
               >
-                {count} {VERDICT_LABEL[verdict].toLowerCase()}
+                {count} {t(`verdict.${verdict}` as MessageKey)}
               </span>
             )
           })}
@@ -330,26 +331,32 @@ export function ReportView({
               key={item.parameterId}
               item={item}
               runId={runId}
+              lang={lang}
+              t={t}
               onSaved={onRefresh}
             />
           ))}
         </div>
       </Section>
 
-      <Section n={6} title="Evidence sources and data quality">
+      <Section n={6} title={t('report.section.evidence')}>
         <p className="mb-3 text-sm text-slate-600">
-          {report.evidence.records.length} indicators retrieved from{' '}
-          {report.evidence.sources
-            .map((s) => `${SOURCE_LABELS[s.source as keyof typeof SOURCE_LABELS] ?? s.source} (${s.count})`)
-            .join(', ')}
-          .
+          {t('report.evidence.retrievedFrom', {
+            count: report.evidence.records.length,
+            sources: report.evidence.sources
+              .map(
+                (s) =>
+                  `${SOURCE_LABELS[s.source as keyof typeof SOURCE_LABELS] ?? s.source} (${s.count})`,
+              )
+              .join(lang === 'zh' ? '、' : ', '),
+          })}
         </p>
-        <EvidenceTable records={report.evidence.records} />
+        <EvidenceTable records={report.evidence.records} language={lang} />
 
         {report.evidence.missing.length > 0 ? (
           <div className="mt-5">
             <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
-              Could not be established
+              {t('report.evidence.couldNotEstablish')}
             </h4>
             <ul className="space-y-1.5">
               {report.evidence.missing.map((record) => {
@@ -359,7 +366,7 @@ export function ReportView({
                 return (
                   <li key={record.id} className="text-sm text-slate-600">
                     <span className="font-medium text-slate-800">
-                      {indicator?.label.en ?? record.indicatorKey}
+                      {indicator?.label[lang] ?? record.indicatorKey}
                     </span>{' '}
                     — {observation.detail}
                   </li>
@@ -370,7 +377,7 @@ export function ReportView({
         ) : null}
       </Section>
 
-      <Section n={7} title="Prioritised recommendations">
+      <Section n={7} title={t('report.section.recommendations')}>
         <div className="space-y-8">
           {PRIORITY_ORDER.map((priority) => {
             const items = report.recommendations.filter((r) => r.priority === priority)
@@ -378,7 +385,7 @@ export function ReportView({
             return (
               <div key={priority}>
                 <h4 className="mb-3 text-sm font-semibold text-slate-900">
-                  {PRIORITY_LABEL[priority]}
+                  {t(`rec.priority.${priority}` as MessageKey)}
                   <span className="ml-2 font-normal text-slate-500">({items.length})</span>
                 </h4>
                 <ol className="space-y-4">
@@ -391,26 +398,26 @@ export function ReportView({
                         {rec.measure}
                       </p>
                       <dl className="mt-3 space-y-1.5 text-xs">
-                        <DefinitionRow label="Risk addressed" value={rec.risk} small />
+                        <DefinitionRow label={t('rec.risk')} value={rec.risk} small />
                         {rec.affectedGroups.length > 0 ? (
                           <DefinitionRow
-                            label="Affected groups"
+                            label={t('rec.affectedGroups')}
                             value={rec.affectedGroups.join(', ')}
                             small
                           />
                         ) : null}
                         {rec.informationNeeded ? (
                           <DefinitionRow
-                            label="Information needed"
+                            label={t('rec.informationNeeded')}
                             value={rec.informationNeeded}
                             small
                           />
                         ) : null}
                         {rec.citedIndicatorKeys.length > 0 ? (
                           <DefinitionRow
-                            label="Evidence basis"
+                            label={t('rec.evidenceBasis')}
                             value={rec.citedIndicatorKeys
-                              .map((key) => getIndicator(key)?.label.en ?? key)
+                              .map((key) => getIndicator(key)?.label[lang] ?? key)
                               .join(', ')}
                             small
                           />
@@ -425,7 +432,7 @@ export function ReportView({
         </div>
       </Section>
 
-      <Section n={8} title="Uncertainty and limitations">
+      <Section n={8} title={t('report.section.uncertainty')}>
         <ul className="space-y-2.5">
           {report.uncertainty.statements.map((statement) => (
             <li key={statement} className="flex gap-2 text-sm leading-relaxed text-slate-700">
@@ -439,36 +446,36 @@ export function ReportView({
 
         {report.uncertainty.failedParameterIds.length > 0 ? (
           <p className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            <strong className="font-semibold">Needs manual review:</strong>{' '}
-            {report.uncertainty.failedParameterIds.join(', ')} could not be assessed
-            automatically and were not given a substituted verdict.
+            <strong className="font-semibold">{t('report.uncertainty.needsReview')}</strong>{' '}
+            {t('report.uncertainty.needsReviewDetail', {
+              ids: report.uncertainty.failedParameterIds.join(', '),
+            })}
           </p>
         ) : null}
 
         {report.uncertainty.unsupportedFigures.length > 0 ? (
           <div className="mt-4 rounded-md border border-red-200 bg-red-50 p-3">
             <p className="text-sm font-semibold text-red-900">
-              Figures that could not be traced to a source
+              {t('report.uncertainty.untraceableHeading')}
             </p>
             <ul className="mt-1.5 space-y-1">
               {report.uncertainty.unsupportedFigures.map((figure, index) => (
                 <li key={index} className="text-xs text-red-800">
-                  <span className="font-mono font-semibold">{figure.literal}</span> in{' '}
-                  {figure.where}: “{figure.context}”
+                  <span className="font-mono font-semibold">{figure.literal}</span>{' '}
+                  {t('report.uncertainty.inLocation', { where: figure.where })}: “{figure.context}”
                 </li>
               ))}
             </ul>
           </div>
         ) : (
           <p className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
-            Every figure cited in this report was checked against the source it came
-            from.
+            {t('report.uncertainty.allChecked')}
           </p>
         )}
 
         <div className="mt-6">
           <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
-            Boundaries of this analysis
+            {t('report.uncertainty.boundaries')}
           </h4>
           <ul className="space-y-2">
             {report.uncertainty.aiBoundaries.map((boundary) => (
@@ -481,9 +488,12 @@ export function ReportView({
       </Section>
 
       <footer className="border-t border-slate-200 pt-4 text-xs text-slate-500">
-        Rubric {report.rubricVersion} · {meta.inputTokens.toLocaleString()} input /{' '}
-        {meta.outputTokens.toLocaleString()} output tokens ·{' '}
-        {(meta.elapsedMs / 1000).toFixed(0)}s
+        {t('report.footer.rubric', { version: report.rubricVersion })} ·{' '}
+        {t('report.footer.tokens', {
+          input: meta.inputTokens.toLocaleString(),
+          output: meta.outputTokens.toLocaleString(),
+        })}{' '}
+        · {(meta.elapsedMs / 1000).toFixed(0)}s
       </footer>
     </article>
   )
@@ -492,10 +502,14 @@ export function ReportView({
 function ParameterCard({
   item,
   runId,
+  lang,
+  t,
   onSaved,
 }: {
   item: AssessedParameter
   runId: string
+  lang: Language
+  t: Translate
   onSaved?: () => void
 }) {
   const { assessment } = item
@@ -509,21 +523,21 @@ function ParameterCard({
       }`}
     >
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h4 className="text-sm font-semibold text-slate-900">{item.label.en}</h4>
+        <h4 className="text-sm font-semibold text-slate-900">{item.label[lang]}</h4>
         <span
           className={`rounded px-1.5 py-0.5 text-xs font-medium ${VERDICT_STYLE[assessment.verdict]}`}
         >
-          {VERDICT_LABEL[assessment.verdict]}
+          {t(`verdict.${assessment.verdict}` as MessageKey)}
         </span>
         <span className={`text-xs font-medium ${RISK_STYLE[assessment.riskLevel]}`}>
-          {RISK_LABEL[assessment.riskLevel]} risk
+          {t(`risk.${assessment.riskLevel}` as MessageKey)}
         </span>
         <span className="text-xs text-slate-400">
-          {assessment.confidence} confidence
+          {t(`confidence.${assessment.confidence}` as MessageKey)}
         </span>
         {edited ? (
           <span className="rounded bg-slate-200 px-1.5 py-0.5 text-xs font-medium text-slate-700">
-            reviewed
+            {t('report.param.reviewed')}
           </span>
         ) : null}
       </div>
@@ -537,7 +551,7 @@ function ParameterCard({
       {assessment.assumptionSurfaced ? (
         <div className="mt-3 rounded border-l-2 border-slate-800 bg-slate-50 px-3 py-2">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-            Assumption
+            {t('report.param.assumption')}
           </p>
           <p className="mt-0.5 text-sm leading-relaxed text-slate-800">
             {assessment.assumptionSurfaced}
@@ -547,16 +561,24 @@ function ParameterCard({
 
       <dl className="mt-3 space-y-1 text-xs">
         {assessment.affectedGroups.length > 0 ? (
-          <DefinitionRow label="Affects" value={assessment.affectedGroups.join(', ')} small />
+          <DefinitionRow
+            label={t('report.param.affects')}
+            value={assessment.affectedGroups.join(', ')}
+            small
+          />
         ) : null}
         {assessment.informationNeeded ? (
-          <DefinitionRow label="Information needed" value={assessment.informationNeeded} small />
+          <DefinitionRow
+            label={t('rec.informationNeeded')}
+            value={assessment.informationNeeded}
+            small
+          />
         ) : null}
         {item.citations.length > 0 ? (
           <DefinitionRow
-            label="Cites"
+            label={t('report.param.cites')}
             value={item.citations
-              .map((record) => getIndicator(record.indicatorKey)?.label.en ?? record.indicatorKey)
+              .map((record) => getIndicator(record.indicatorKey)?.label[lang] ?? record.indicatorKey)
               .join(', ')}
             small
           />
@@ -571,15 +593,17 @@ function ParameterCard({
 
       {item.numericFindings.length > 0 ? (
         <p className="mt-2 rounded bg-red-50 px-2 py-1 text-xs text-red-800">
-          Untraceable figures in this assessment:{' '}
-          {item.numericFindings.map((f) => f.literal).join(', ')}
+          {t('report.param.untraceable', {
+            figures: item.numericFindings.map((f) => f.literal).join(', '),
+          })}
         </p>
       ) : null}
 
       {edited && item.originalVerdict !== assessment.verdict ? (
         <p className="mt-2 text-xs text-slate-500">
-          Originally assessed as {VERDICT_LABEL[item.originalVerdict].toLowerCase()} by the
-          model; changed by a reviewer.
+          {t('report.param.originally', {
+            verdict: t(`verdict.${item.originalVerdict}` as MessageKey),
+          })}
         </p>
       ) : null}
 

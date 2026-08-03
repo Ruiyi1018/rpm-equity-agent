@@ -63,6 +63,7 @@ const { parsed, outputTokens: parseTokens } = await parseProject(
   DEFAULT_RUBRIC,
   availableKeys,
   { form, pastedText },
+  'en',
 )
 console.log(`  summary: ${parsed.summary.slice(0, 160)}…`)
 console.log(`  explicit exclusions: ${parsed.explicitExclusions.join('; ') || '(none)'}`)
@@ -74,7 +75,7 @@ if (parsed.unsupportedClaims.length > 0) {
 }
 
 console.log('3 assessing parameters…')
-const result = await assessParameters(DEFAULT_RUBRIC, form.stage, parsed, bundle)
+const result = await assessParameters(DEFAULT_RUBRIC, form.stage, parsed, bundle, 'en')
 
 const order = { critical: 0, high: 1, moderate: 2, low: 3 } as const
 const sorted = [...result.assessments].sort(

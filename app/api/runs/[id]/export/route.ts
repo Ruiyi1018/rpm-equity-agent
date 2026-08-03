@@ -1,4 +1,4 @@
-import { memoryRepository } from '@/lib/repo/runs'
+import { getRepository } from '@/lib/repo'
 import { renderReportHtml } from '@/lib/report/html'
 
 /** Exports a completed report as a single self-contained HTML file. */
@@ -10,7 +10,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ) {
   const { id } = await context.params
-  const run = memoryRepository.get(id)
+  const run = await getRepository().get(id)
 
   if (!run) return Response.json({ error: 'NOT_FOUND' }, { status: 404 })
   if (!run.report) {

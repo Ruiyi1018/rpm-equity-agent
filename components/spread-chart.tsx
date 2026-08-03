@@ -1,5 +1,7 @@
 import type { SpreadStats, SubnationalSpread } from '@/lib/domain/evidence'
+import type { Language } from '@/lib/domain/run'
 import { getIndicator } from '@/lib/evidence/catalogue'
+import { translate } from '@/lib/i18n/messages'
 
 /**
  * Subnational spread as a horizontal bar list.
@@ -15,10 +17,14 @@ const VISIBLE_AREAS = 6
 export function SpreadChart({
   spread,
   stats,
+  language = 'en',
 }: {
   spread: SubnationalSpread
   stats: SpreadStats
+  language?: Language
 }) {
+  const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) =>
+    translate(language, key, vars)
   const sorted = [...spread.areas].sort((a, b) => a.value - b.value)
   const max = Math.max(...sorted.map((a) => a.value))
 
@@ -57,7 +63,8 @@ export function SpreadChart({
           {spread.indicatorName}
         </h4>
         <p className="mt-0.5 text-xs text-slate-500">
-          {spread.surveyId} · {spread.areas.length} areas · {spread.unit}
+          {spread.surveyId} · {t('report.spread.areasCount', { count: spread.areas.length })} ·{' '}
+          {spread.unit}
         </p>
       </figcaption>
 
@@ -75,7 +82,10 @@ export function SpreadChart({
 
         {hiddenCount > 0 ? (
           <p className="py-1 text-center text-xs text-slate-400">
-            … {hiddenCount} more areas (median {format(stats.median)}) …
+            {t('report.spread.moreAreas', {
+              count: hiddenCount,
+              median: format(stats.median),
+            })}
           </p>
         ) : null}
 
@@ -93,17 +103,17 @@ export function SpreadChart({
 
       {stats.ratio !== null && stats.ratio >= 1.3 ? (
         <p className="mt-3 border-t border-slate-100 pt-2 text-xs text-slate-700">
-          <strong className="font-semibold">{stats.ratio.toFixed(1)}× spread</strong> across
-          areas.{' '}
-          {polarity === 'neutral' ? (
-            <>A national average would conceal this.</>
-          ) : (
-            <>
-              {worst.areaName} is worst placed at {format(worst.value)} against{' '}
-              {format(best.value)} in {best.areaName} — a national average would conceal
-              this.
-            </>
-          )}
+          <strong className="font-semibold">
+            {t('report.spread.ratioValue', { ratio: stats.ratio.toFixed(1) })}
+          </strong>
+          {polarity === 'neutral'
+            ? t('report.spread.restNeutral')
+            : t('report.spread.restWorst', {
+                worst: worst.areaName,
+                worstVal: format(worst.value),
+                bestVal: format(best.value),
+                best: best.areaName,
+              })}
         </p>
       ) : null}
     </figure>
