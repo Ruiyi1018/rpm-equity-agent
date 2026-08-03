@@ -24,18 +24,23 @@ export type SessionRole = 'user'
 const SCRYPT_KEYLEN = 32
 
 /**
- * Hashes a password as `scrypt$<saltHex>$<keyHex>`. Used only by the hashing
+ * Hashes a password as `scrypt:<saltHex>:<keyHex>`. Used only by the hashing
  * CLI — the running app verifies, it never hashes.
+ *
+ * The delimiter is `:` and not `$` on purpose: this value lives in an env var,
+ * and .env loaders (Next's included) treat `$name` as variable interpolation,
+ * which would silently mangle a `$`-delimited hash. `:` needs no escaping in a
+ * .env file, the Vercel env UI, or a shell.
  */
 export function hashPassword(password: string): string {
   const salt = randomBytes(16)
   const key = scryptSync(password, salt, SCRYPT_KEYLEN)
-  return `scrypt$${salt.toString('hex')}$${key.toString('hex')}`
+  return `scrypt:${salt.toString('hex')}:${key.toString('hex')}`
 }
 
 /** Constant-time check of a password against a stored scrypt hash. */
 export function verifyPassword(password: string, stored: string): boolean {
-  const parts = stored.split('$')
+  const parts = stored.split(':')
   if (parts.length !== 3 || parts[0] !== 'scrypt') return false
   const salt = Buffer.from(parts[1], 'hex')
   const expected = Buffer.from(parts[2], 'hex')

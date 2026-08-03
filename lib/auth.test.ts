@@ -26,7 +26,7 @@ describe('password hashing', () => {
   it('rejects a malformed or empty stored hash', () => {
     expect(verifyPassword('x', 'not-a-hash')).toBe(false)
     expect(verifyPassword('x', '')).toBe(false)
-    expect(verifyPassword('x', 'scrypt$$')).toBe(false)
+    expect(verifyPassword('x', 'scrypt::')).toBe(false)
   })
 
   it('uses a fresh salt each time', () => {
