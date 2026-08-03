@@ -9,6 +9,7 @@ import Link from 'next/link'
 
 const NAV = [
   { href: '/assess', label: 'New assessment' },
+  { href: '/history', label: 'History' },
   { href: '/context', label: 'Country context' },
   { href: '/rubric', label: 'Framework' },
 ]

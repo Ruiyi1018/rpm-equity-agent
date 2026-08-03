@@ -1,4 +1,5 @@
 import OpenAI from 'openai'
+import { JSON_SENTINEL } from './prompts/repair'
 
 /**
  * The only module that imports the OpenAI SDK.
@@ -211,7 +212,7 @@ function ensureJsonSentinel(messages: Message[]): Message[] {
   if (hasSentinel) return messages
 
   const systemIndex = messages.findIndex((m) => m.role === 'system')
-  const note = 'Respond with a single valid JSON object and nothing else.'
+  const note = JSON_SENTINEL
 
   if (systemIndex === -1) {
     return [{ role: 'system', content: note }, ...messages]

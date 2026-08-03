@@ -1,5 +1,11 @@
 import type { z } from 'zod'
 import { complete, LlmError, type Message } from './provider'
+import {
+  REPAIR_SYSTEM,
+  repairUserPrompt,
+  retryWithErrorsPrompt,
+  shapeSuffix,
+} from './prompts/repair'
 
 /**
  * Schema-validated JSON from a model that offers no schema guarantee.
@@ -128,9 +134,7 @@ export async function completeJson<T>(
   let inputTokens = 0
   let outputTokens = 0
 
-  const prompt = shapeHint
-    ? appendToLastUser(messages, `\nReturn JSON matching this shape:\n${shapeHint}`)
-    : messages
+  const prompt = shapeHint ? appendToLastUser(messages, shapeSuffix(shapeHint)) : messages
 
   /* --- Rung 1: the plain request. --- */
   let lastText = ''
@@ -180,14 +184,7 @@ export async function completeJson<T>(
       [
         ...prompt,
         { role: 'assistant', content: lastText || '(no output)' },
-        {
-          role: 'user',
-          content:
-            `That response did not match the required shape:\n${lastProblem}\n\n` +
-            `Return the corrected JSON object only. Do not add commentary or ` +
-            `invent values to fill gaps — use null or an empty array where you ` +
-            `genuinely have nothing.`,
-        },
+        { role: 'user', content: retryWithErrorsPrompt(lastProblem) },
       ],
       { role, json: true, temperature, signal },
     )
@@ -231,18 +228,10 @@ export async function completeJson<T>(
     try {
       const repaired = await complete(
         [
-          {
-            role: 'system',
-            content:
-              'You fix malformed JSON. Return only the corrected JSON object. ' +
-              'Preserve every value exactly as given — never add, remove or alter ' +
-              'data. Fix only structure, syntax and field names.',
-          },
+          { role: 'system', content: REPAIR_SYSTEM },
           {
             role: 'user',
-            content:
-              `${shapeHint ? `Required shape:\n${shapeHint}\n\n` : ''}` +
-              `Problem:\n${lastProblem}\n\nMalformed JSON:\n${lastText}`,
+            content: repairUserPrompt({ shapeHint, problem: lastProblem, malformed: lastText }),
           },
         ],
         { role: 'repair', json: true, signal },
