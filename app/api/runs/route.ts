@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { after } from 'next/server'
 import { getCountry } from '@/lib/domain/countries'
 import { IntakeFormSchema, LanguageSchema } from '@/lib/domain/run'
 import { isConfigured } from '@/lib/llm/provider'
@@ -99,15 +100,18 @@ export async function POST(request: Request) {
   })
 
   /**
-   * Fire and forget. The response returns at once; the run continues in the
-   * background and records its own outcome.
+   * The run continues after the 202 response is sent. On serverless platforms a
+   * plain fire-and-forget promise is not safe — the instance is frozen once the
+   * response returns, so the background work may never execute. `after()` uses
+   * the platform's `waitUntil` to keep the invocation alive until the pipeline
+   * finishes and records its own outcome. Bounded by `maxDuration` above.
    *
    * Progress events are serialised through a promise chain: the persistence
    * layer is now async (Supabase), and appending event N before event N-1 has
    * landed would collide on the (run_id, seq) key. The chain is flushed before
    * the run is marked complete so no event is lost.
    */
-  void (async () => {
+  after(async () => {
     let events = Promise.resolve()
     try {
       const outcome = await runAssessment(
@@ -134,7 +138,7 @@ export async function POST(request: Request) {
         )
         .catch(() => {})
     }
-  })()
+  })
 
   return Response.json({ runId: id }, { status: 202 })
 }
