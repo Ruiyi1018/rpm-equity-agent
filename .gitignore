@@ -47,3 +47,7 @@ next-env.d.ts
 
 # internal development handover — not for the public repo
 HANDOVER.md
+
+# AI-assistant project instructions — internal, not for the public repo
+AGENTS.md
+CLAUDE.md
