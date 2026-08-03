@@ -99,21 +99,39 @@ export async function assessParameters(
   const allowed = buildAllowedValues(bundle)
   const system = withOutputLanguage(ASSESS_SYSTEM, language)
 
-  const assessments: SingleAssessment[] = []
-  const failedParameterIds: string[] = []
-  const numericFindings = new Map<string, NumericFinding[]>()
-  let inputTokens = 0
-  let outputTokens = 0
-
   const batches: EquityParameter[][] = []
   for (let i = 0; i < parameters.length; i += BATCH_SIZE) {
     batches.push(parameters.slice(i, i + BATCH_SIZE))
   }
 
-  for (const [index, batch] of batches.entries()) {
+  /** One batch's contribution to the merged result. */
+  type BatchOutcome = {
+    assessments: SingleAssessment[]
+    failedParameterIds: string[]
+    numericFindings: [string, NumericFinding[]][]
+    inputTokens: number
+    outputTokens: number
+  }
+
+  /**
+   * Batches are independent, so they run concurrently rather than one after
+   * another — the assessment step dominates wall-clock, and serialising it is
+   * the difference between fitting a serverless timeout and not. Each batch
+   * returns its own outcome; results are merged in batch order afterwards so the
+   * assessment ordering stays deterministic regardless of completion order.
+   */
+  let completed = 0
+  const runBatch = async (batch: EquityParameter[]): Promise<BatchOutcome> => {
     const indicatorKeys = [
       ...new Set(batch.flatMap((p) => p.evidenceNeeds.map((need) => need.indicatorKey))),
     ]
+    const outcome: BatchOutcome = {
+      assessments: [],
+      failedParameterIds: [],
+      numericFindings: [],
+      inputTokens: 0,
+      outputTokens: 0,
+    }
 
     try {
       const result = await completeJson(
@@ -132,8 +150,8 @@ export async function assessParameters(
         BatchSchema,
         { shapeHint: ASSESS_SHAPE },
       )
-      inputTokens += result.inputTokens
-      outputTokens += result.outputTokens
+      outcome.inputTokens = result.inputTokens
+      outcome.outputTokens = result.outputTokens
 
       /** Keep only ids we asked for: models occasionally invent an extra one. */
       const expected = new Set(batch.map((p) => p.id))
@@ -141,22 +159,39 @@ export async function assessParameters(
         if (!expected.has(assessment.parameterId)) continue
 
         const guard = guardObject(assessment, allowed)
-        if (!guard.ok) numericFindings.set(assessment.parameterId, guard.unsupported)
+        if (!guard.ok) outcome.numericFindings.push([assessment.parameterId, guard.unsupported])
 
-        assessments.push(assessment)
+        outcome.assessments.push(assessment)
         expected.delete(assessment.parameterId)
       }
       /** Anything the model skipped is a failure, not a silent omission. */
-      failedParameterIds.push(...expected)
+      outcome.failedParameterIds.push(...expected)
     } catch {
       /**
        * A failed batch is recorded so the limitations section can list which
        * parameters need manual review. Never substitute a fabricated verdict.
        */
-      failedParameterIds.push(...batch.map((p) => p.id))
+      outcome.failedParameterIds.push(...batch.map((p) => p.id))
     }
 
-    onProgress?.(index + 1, batches.length)
+    onProgress?.(++completed, batches.length)
+    return outcome
+  }
+
+  const outcomes = await Promise.all(batches.map(runBatch))
+
+  /* Merge in batch order so assessment ordering does not depend on timing. */
+  const assessments: SingleAssessment[] = []
+  const failedParameterIds: string[] = []
+  const numericFindings = new Map<string, NumericFinding[]>()
+  let inputTokens = 0
+  let outputTokens = 0
+  for (const outcome of outcomes) {
+    assessments.push(...outcome.assessments)
+    failedParameterIds.push(...outcome.failedParameterIds)
+    for (const [id, findings] of outcome.numericFindings) numericFindings.set(id, findings)
+    inputTokens += outcome.inputTokens
+    outputTokens += outcome.outputTokens
   }
 
   return { assessments, failedParameterIds, numericFindings, inputTokens, outputTokens }
